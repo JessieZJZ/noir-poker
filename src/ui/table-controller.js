@@ -8,7 +8,12 @@ import {
 import { createHeroTurnCue, createHeroTurnAttention } from './hero-turn.js';
 import { notifyHeroTurn } from '../platform/haptics.js';
 import { createDialogScrollLock } from './dialog-scroll-lock.js';
-import { soundSamples, SOUND_SAMPLE_RATE, createSoundOutput } from './sound-cues.js';
+import {
+  soundSamples,
+  SOUND_SAMPLE_RATE,
+  createAudioContext,
+  createSoundOutput,
+} from './sound-cues.js';
 import { loadFeedbackPreferences } from './feedback-preferences.js';
 import { createWebBackgroundMusic, fetchBytes } from '../platform/web-background-music.js';
 import { MUSIC_PAUSE_FADE_MS } from './music-fade.js';
@@ -285,20 +290,33 @@ const positionNames = {
   HJ: '劫位',
   CO: '关煞位',
 };
+let audioUnlocked = false;
 async function unlockAudio() {
+  audioUnlocked = true;
   if (!sound) return;
   try {
     prepareAudio();
+    preloadCheers();
     if (audio.state !== 'running' && audio.state !== 'closed') await audio.resume();
   } catch {}
+}
+function preloadCheers() {
+  if (!audio) return;
+  for (const kind of Object.keys(CHEER_FILES)) void loadCheer(kind);
 }
 // Music needs the context even while sound effects are off.
 function prepareAudio(forMusic = false) {
   if (audio || (!sound && !forMusic)) return;
   try {
-    audio = new (window.AudioContext || window.webkitAudioContext)();
+    const mobile =
+      document.documentElement?.classList.contains('native-app') ||
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+    audio = createAudioContext({
+      mobile,
+      Ctor: window.AudioContext || window.webkitAudioContext,
+    });
     audioOutput = createSoundOutput(audio);
-    for (const kind of Object.keys(CHEER_FILES)) void loadCheer(kind);
+    if (sound) preloadCheers();
   } catch {}
 }
 // The champions' crowd cheers are local recordings, decoded once ahead of the
@@ -342,7 +360,11 @@ const soundSources = new Set();
 // retry, reset, leaving the app) clicks, so a cancelled bus ramps to silence
 // first; later cues start on a fresh bus at full level.
 const EFFECT_CANCEL_FADE = 0.03;
-let effectsBus = null;
+const ACTION_CUE_TAILS = { fold: 0.17, check: 0.23, chip: 0.22 };
+const CEREMONY_END_CUES = new Set(['champion', 'crowned', 'farewell']);
+let effectsBus = null,
+  actionCueEndsAt = 0,
+  resultCueEndsAt = 0;
 function effectsInput() {
   if (!effectsBus && audio.createGain) {
     effectsBus = audio.createGain();
@@ -354,25 +376,36 @@ function cancelSoundEffects() {
   const sources = [...soundSources],
     bus = effectsBus;
   soundSources.clear();
+  actionCueEndsAt = 0;
+  resultCueEndsAt = 0;
   if (!sources.length) return;
   effectsBus = null;
   const at = audio?.currentTime ?? 0,
     fade = bus ? EFFECT_CANCEL_FADE : 0;
   try {
+    const current = bus?.gain.value ?? 1;
     bus?.gain.cancelScheduledValues(at);
-    bus?.gain.setValueAtTime(bus.gain.value, at);
+    bus?.gain.setValueAtTime(current, at);
     bus?.gain.linearRampToValueAtTime(0, at + fade);
   } catch {}
-  for (const source of sources) {
-    try {
-      source.stop?.(fade ? at + fade + 0.01 : undefined);
-    } catch {}
-  }
-  sources.at(-1).onended = () => {
+  let disconnected = false,
+    remaining = sources.length;
+  const disconnectBus = () => {
+    if (disconnected) return;
+    disconnected = true;
     try {
       bus?.disconnect();
     } catch {}
   };
+  for (const source of sources) {
+    source.onended = () => {
+      if (--remaining <= 0) disconnectBus();
+    };
+    try {
+      source.stop?.(fade ? at + fade + 0.01 : undefined);
+    } catch {}
+  }
+  setTimeout(disconnectBus, Math.ceil(fade * 1000) + 80);
 }
 function soundEffect(kind = 'chip') {
   if (!activityClock.active || !sound || audio?.state !== 'running') return;
@@ -397,12 +430,27 @@ function soundEffect(kind = 'chip') {
       buffer.getChannelData(0).set(samples);
       soundBuffers.set(kind, buffer);
     }
+    // Let a settling action finish its attack/knocks before the win or game-end
+    // cue enters, so two peaks never stack on the same sample.
+    const now = audio.currentTime;
+    let startAt = now;
+    if (kind === 'win') {
+      startAt = Math.max(now, actionCueEndsAt);
+      resultCueEndsAt = startAt + 0.3;
+    } else if (CEREMONY_END_CUES.has(kind)) {
+      startAt = Math.max(now, actionCueEndsAt, resultCueEndsAt);
+    } else if (ACTION_CUE_TAILS[kind]) {
+      actionCueEndsAt = now + ACTION_CUE_TAILS[kind];
+    } else {
+      actionCueEndsAt = 0;
+      resultCueEndsAt = 0;
+    }
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(effectsInput());
     soundSources.add(source);
     source.onended = () => soundSources.delete(source);
-    source.start(audio.currentTime);
+    source.start(startAt);
   } catch {}
 }
 
@@ -1903,10 +1951,16 @@ function registerTools() {
 updateSound();
 updateVibration();
 let audioSuspend = null;
-// Set from the native pause signal until the app reports active again.
+// Set from the native pause signal until the app reports active or resumed again.
 let nativePausing = false;
 const syncMusic = (active = activityClock.active) =>
   backgroundMusic.setActive(active && !document.hidden && !nativePausing);
+// Warm a previously unlocked context on foreground return even when music is
+// off, so the next bot cue is heard and the first hero tap never wakes a cold DAC.
+function warmAudio() {
+  if (sound && audioUnlocked && audio && audio.state !== 'running' && audio.state !== 'closed')
+    void Promise.resolve(audio.resume()).catch(() => {});
+}
 function syncActivity() {
   const active = appActive && !isOrientationBlocked();
   syncMusic(active);
@@ -1925,12 +1979,20 @@ function syncActivity() {
       audioSuspend = null;
       if (!activityClock.active && audio?.state === 'running') void audio.suspend().catch(() => {});
     }, MUSIC_PAUSE_FADE_MS + 60);
-  } else schedule();
+  } else {
+    if (!document.hidden && !nativePausing) warmAudio();
+    schedule();
+  }
 }
 document.addEventListener('noir:app-pausing', () => {
   nativePausing = true;
   syncMusic();
   cancelSoundEffects();
+});
+document.addEventListener('noir:app-resuming', () => {
+  nativePausing = false;
+  syncMusic();
+  if (activityClock.active && !document.hidden) warmAudio();
 });
 document.addEventListener('noir:app-state', ({ detail }) => {
   if (typeof detail?.active !== 'boolean') return;
@@ -1947,6 +2009,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     playerObservations.capture(game);
     void playerObservations.flush();
+    cancelSoundEffects();
+  } else if (activityClock.active && !nativePausing) {
+    warmAudio();
   }
   dealGate.setActive(activityClock.active && !document.hidden);
   syncMusic();
@@ -1956,6 +2021,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', (event) => {
   playerObservations.capture(game);
   void playerObservations.flush();
+  cancelSoundEffects();
   backgroundMusic.setActive(false);
   heroTurnAttention.reset();
   handAdvance.reset();
@@ -1969,6 +2035,7 @@ window.addEventListener('pagehide', (event) => {
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {
     syncMusic();
+    if (activityClock.active && !document.hidden && !nativePausing) warmAudio();
     syncTurnAttention();
     updateCoach(true);
   }

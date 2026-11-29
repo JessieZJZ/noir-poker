@@ -84,6 +84,7 @@ test('music loops locally, sound, music and vibration are independent and surviv
   await expect(page.locator('[data-background-music]')).toHaveCount(0);
   await page.locator('#vibration-button').click();
   await page.locator('#music-button').click();
+  await expect.poll(async () => (await musicState(page)).ready, { timeout: 15000 }).toBe(true);
   await expect.poll(async () => (await musicState(page)).paused).toBe(false);
   await expect(page.locator('#vibration-button')).toHaveAttribute('aria-checked', 'false');
   await page.reload();
@@ -196,6 +197,12 @@ test('the native pause signal fades music and cues before the app turns inactive
       String(when),
     ).toBe(true);
   }
+  // An Android overlay/cancelled gesture can return via onResume ("noir:app-resuming")
+  // without ever firing onStop/appStateChange.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('noir:app-resuming')));
+  await expect.poll(async () => (await musicState(page)).paused).toBe(false);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('noir:app-pausing')));
+  await expect.poll(async () => (await musicState(page)).paused).toBe(true);
   await page.evaluate(() =>
     document.dispatchEvent(new CustomEvent('noir:app-state', { detail: { active: true } })),
   );

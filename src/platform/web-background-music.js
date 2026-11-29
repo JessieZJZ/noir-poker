@@ -12,6 +12,7 @@ import {
   MUSIC_PAUSE_FADE_MS,
   MUSIC_RESUME_FADE_MS,
 } from '../ui/music-fade.js';
+import { createAudioContext } from '../ui/sound-synth.js';
 
 // Bundled files only. Capacitor's iOS scheme handler answers local media with
 // status 0, so an empty body, not the status, marks a missing file.
@@ -42,7 +43,7 @@ export function createWebBackgroundMusic({
   document = globalThis.document,
   mobile = document.documentElement?.classList.contains('native-app') ||
     Boolean(globalThis.matchMedia?.('(pointer: coarse)').matches),
-  createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)(),
+  createContext = () => createAudioContext({ mobile }),
   sharedContext = false,
   getOutput = (context) => context.destination,
   loadData = fetchBytes,
@@ -166,8 +167,26 @@ function bufferPlayer({
     ramp(context, item.level.gain, 0, MUSIC_PAUSE_FADE_MS);
     release(item, context.currentTime + MUSIC_PAUSE_FADE_MS / 1000 + 0.02);
   }
+  // iOS WKWebView can transition the context to 'interrupted' (call banner,
+  // Siri, route switch) while the page remains active. Release the frozen
+  // source so returning to 'running' fades in cleanly rather than popping.
+  function onStateChange() {
+    if (disposed || backup) return;
+    if (context.state === 'interrupted' && voice) {
+      const item = voice;
+      offset = position();
+      voice = null;
+      label(0);
+      release(item);
+      forget(item);
+    } else if (context.state === 'running' && wanted && !voice && buffer) {
+      start();
+    }
+  }
+  context.addEventListener?.('statechange', onStateChange);
   function useFallback(error) {
     if (disposed || backup) return;
+    context.removeEventListener?.('statechange', onStateChange);
     fadeOut();
     marker.remove();
     backup = elementPlayer({
@@ -269,6 +288,7 @@ function bufferPlayer({
     dispose() {
       disposed = true;
       wanted = false;
+      context.removeEventListener?.('statechange', onStateChange);
       cancelSuspend();
       label(0);
       backup?.dispose();

@@ -17,6 +17,7 @@ App({
   onHide() {
     this.noirMusic?.setActive(false);
     this.noirController?.hide();
+    this.noirStopSounds?.();
   },
   onShow() {
     this.noirMusic?.setActive(true);

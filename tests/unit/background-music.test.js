@@ -949,3 +949,131 @@ test('bundled audio reads accept the iOS scheme handler status 0 but reject miss
     globalThis.fetch = original;
   }
 });
+
+test('WeChat WebAudio fades in on the audio clock without 40 ms staircase steps and isolates a fading-out GainNode on quick resume', async () => {
+  const gains = [],
+    nodes = [],
+    jobs = new Map();
+  let serial = 0;
+  const context = {
+    currentTime: 0,
+    state: 'running',
+    destination: {},
+    createGain() {
+      const g = {
+        events: [],
+        gain: {
+          value: 0,
+          cancelScheduledValues: (at) => g.events.push(['cancel', at]),
+          setValueAtTime(v, at) {
+            this.value = v;
+            g.events.push(['set', v, at]);
+          },
+          linearRampToValueAtTime: (v, at) => g.events.push(['ramp', v, at]),
+        },
+        connect() {},
+        disconnect() {
+          g.disconnected = true;
+        },
+      };
+      gains.push(g);
+      return g;
+    },
+    resume: () => Promise.resolve(),
+    suspend: () => Promise.resolve(),
+    close() {
+      this.state = 'closed';
+      return Promise.resolve();
+    },
+    decodeAudioData: (_data, ok) => ok({ duration: BACKGROUND_MUSIC_LOOP.end + 0.5 }),
+    createBufferSource() {
+      const node = {
+        connect(target) {
+          this.target = target;
+        },
+        disconnect() {},
+        start(_when, offset) {
+          this.startOffset = offset;
+        },
+        stop(when) {
+          this.stoppedAt = when;
+        },
+      };
+      nodes.push(node);
+      return node;
+    },
+  };
+  const wx = {
+    createWebAudioContext: () => context,
+    getFileSystemManager: () => ({
+      readFile: ({ success }) => success({ data: new ArrayBuffer(8) }),
+    }),
+  };
+  const music = createWechatBackgroundMusic(wx, {
+    loadSource: () => '/music/background-music.m4a',
+    schedule(fn, delay) {
+      jobs.set(++serial, { fn, delay });
+      return serial;
+    },
+    unschedule: (id) => jobs.delete(id),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gains.length, 1);
+  assert.deepEqual(gains[0].events.slice(-2), [
+    ['set', 0, 0],
+    ['ramp', BACKGROUND_MUSIC_VOLUME, MUSIC_ENTRY_FADE_MS / 1000],
+  ]);
+  assert.ok(
+    ![...jobs.values()].some((job) => job.delay === 40),
+    'Audio-clock fade-in must not schedule 40 ms staircase volume steps',
+  );
+  // Pause mid-fade and resume before the 180 ms pause fade finishes: the
+  // fading GainNode stays undisturbed while the resumed voice gets a fresh one.
+  context.currentTime = 1.2;
+  music.setActive(false);
+  const firstPauseEvents = [...gains[0].events];
+  context.currentTime = 1.25;
+  music.setActive(true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gains.length, 2, 'Quick resume allocates an isolated GainNode');
+  assert.deepEqual(gains[0].events, firstPauseEvents, 'Fading GainNode is not slammed to zero');
+  assert.equal(nodes[1].target, gains[1]);
+  assert.deepEqual(gains[1].events.slice(-2), [
+    ['set', 0, 1.25],
+    ['ramp', BACKGROUND_MUSIC_VOLUME, 1.25 + MUSIC_RESUME_FADE_MS / 1000],
+  ]);
+  nodes[0].onended?.();
+  assert.equal(gains[0].disconnected, true);
+  music.dispose();
+});
+
+test('iOS interrupted WebAudio releases the frozen source and re-fades cleanly when running resumes', async () => {
+  const f = webAudioFixture();
+  const listeners = new Set();
+  f.context.addEventListener = (type, fn) => {
+    if (type === 'statechange') listeners.add(fn);
+  };
+  f.context.removeEventListener = (type, fn) => {
+    if (type === 'statechange') listeners.delete(fn);
+  };
+  const music = createWebBackgroundMusic(f.options);
+  await f.flush();
+  f.decode();
+  await f.flush();
+  assert.equal(f.nodes.length, 1);
+  f.context.currentTime = 12;
+  f.context.state = 'interrupted';
+  for (const fn of listeners) fn();
+  assert.equal(f.marker().backgroundMusic.paused, true);
+  assert.equal(f.marker().backgroundMusic.voices, 0);
+  f.context.state = 'running';
+  for (const fn of listeners) fn();
+  assert.equal(f.nodes.length, 2);
+  assert.ok(Math.abs(f.nodes[1].started.offset - (BACKGROUND_MUSIC_LOOP.start + 12)) < 1e-9);
+  assert.deepEqual(f.gains.at(-1).gain.events.slice(-2), [
+    ['set', 0, 12],
+    ['ramp', 1, 12 + MUSIC_RESUME_FADE_MS / 1000],
+  ]);
+  music.dispose();
+  assert.equal(listeners.size, 0);
+});

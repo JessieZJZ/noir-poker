@@ -193,12 +193,17 @@ test('the synthesized game-end and table-notice cues are bounded and fade to sil
 });
 
 test('cached ceremony WAVs change name whenever a synthesized cue changes', async () => {
-  const { ceremonySamples, SYNTHESIZED_CEREMONY_CUES, CEREMONY_SOUND_VERSION } =
-    await import('../../src/ui/ceremony-sounds.js');
+  const {
+    ceremonySamples,
+    SYNTHESIZED_CEREMONY_CUES,
+    CEREMONY_SOUND_VERSION,
+    CEREMONY_SAMPLE_RATE,
+  } = await import('../../src/ui/ceremony-sounds.js');
+  assert.equal(CEREMONY_SAMPLE_RATE, SOUND_SAMPLE_RATE);
   // Fingerprint of the synthesized cues at this version. A different value
   // means they changed: bump CEREMONY_SOUND_VERSION and record the new value,
   // or WeChat keeps playing its cached copy of the old sound.
-  const fingerprints = { 3: '-933754938', 4: '-687480149' };
+  const fingerprints = { 3: '-933754938', 4: '-687480149', 5: '-971015543' };
   let sum = 0;
   for (const cue of SYNTHESIZED_CEREMONY_CUES) {
     const samples = ceremonySamples(cue);
@@ -206,6 +211,41 @@ test('cached ceremony WAVs change name whenever a synthesized cue changes', asyn
       sum = (sum * 31 + Math.round(samples[i] * 1e4)) % 1e9;
   }
   assert.equal(String(sum), fingerprints[CEREMONY_SOUND_VERSION], 'bump CEREMONY_SOUND_VERSION');
+});
+
+test('sustained fold and win cues avoid flat-topped sample clipping and mobile contexts request balanced latency', async () => {
+  const { createAudioContext, SOUND_SYNTH_VERSION } = await import('../../src/ui/sound-synth.js');
+  assert.ok(SOUND_SYNTH_VERSION >= 2);
+  for (const name of ['fold', 'win']) {
+    const samples = soundSamples(name);
+    let maxRun = 0,
+      run = 0;
+    for (const sample of samples) {
+      if (Math.abs(sample) >= 0.69) {
+        run++;
+        maxRun = Math.max(maxRun, run);
+      } else run = 0;
+    }
+    assert.equal(maxRun, 0, `${name} must not flat-top against the synthesis ceiling`);
+  }
+  const seen = [];
+  class MockContext {
+    constructor(options) {
+      seen.push(options);
+    }
+  }
+  createAudioContext({ mobile: false, Ctor: MockContext });
+  createAudioContext({ mobile: true, Ctor: MockContext });
+  assert.deepEqual(seen, [undefined, { latencyHint: 'balanced' }]);
+  let fallbackCalls = 0;
+  class LegacyContext {
+    constructor(options) {
+      fallbackCalls++;
+      if (options) throw new TypeError('options unsupported');
+    }
+  }
+  assert.ok(createAudioContext({ mobile: true, Ctor: LegacyContext }) instanceof LegacyContext);
+  assert.equal(fallbackCalls, 2);
 });
 
 test('table-notice cues end within the notice, before the deal stops them', async () => {
@@ -255,7 +295,7 @@ test('the Web mix limits coincident audio smoothly and keeps unlimited audio at 
   assert.equal(input.threshold.value, SOUND_LIMIT_THRESHOLD_DB);
   assert.equal(input.knee.value, 0);
   assert.equal(input.ratio.value, 20);
-  assert.ok(input.attack.value <= 0.006 && input.release.value >= 0.2);
+  assert.ok(input.attack.value <= 0.003 && input.release.value >= 0.2);
   const trim = input.connected,
     safety = trim.connected;
   assert.equal(trim.kind, 'gain');
