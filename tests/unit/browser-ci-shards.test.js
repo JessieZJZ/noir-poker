@@ -95,3 +95,21 @@ test('CI shards cover each browser project once under its original check', async
     });
   }
 });
+
+test('unit test runner starts multi-minute rollout suites first while preserving every unit file once', async () => {
+  const { readdirSync } = await import('node:fs');
+  const { orderedUnitTests, PRIORITY_UNIT_TESTS } = await import('../../scripts/unit-tests.mjs');
+  const workflow = await readFile(
+    new URL('../../.github/workflows/mobile-build.yml', import.meta.url),
+    'utf8',
+  );
+  assert.match(workflow, /^  quality:\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 25\n/m);
+  const all = readdirSync(new URL('.', import.meta.url))
+    .filter((name) => name.endsWith('.test.js'))
+    .sort()
+    .map((name) => `tests/unit/${name}`);
+  const ordered = orderedUnitTests();
+  assert.equal(ordered.length, all.length);
+  assert.deepEqual([...ordered].sort(), all);
+  assert.deepEqual(ordered.slice(0, PRIORITY_UNIT_TESTS.length), PRIORITY_UNIT_TESTS);
+});

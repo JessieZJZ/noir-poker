@@ -62,9 +62,13 @@ export async function preparePlatform() {
   // Android reports inactive only at onStop, after the switch animation, when
   // the WebView is already being backgrounded and audio can underrun. Its
   // onPause "pause" arrives first, so audio fades while it still plays cleanly.
-  // The next appStateChange(true) on onResume lifts it.
+  // An overlay or cancelled gesture can return straight to onResume ("resume")
+  // without ever reaching onStop/appStateChange; lift the pause on either.
   await App.addListener('pause', () => {
     document.dispatchEvent(new CustomEvent('noir:app-pausing'));
+  });
+  await App.addListener('resume', () => {
+    document.dispatchEvent(new CustomEvent('noir:app-resuming'));
   });
   try {
     appActive = (await App.getState()).isActive;

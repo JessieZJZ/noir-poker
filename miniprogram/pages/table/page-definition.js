@@ -225,7 +225,13 @@ module.exports = {
         }
         if (changedDeal || !view.settings.sound) {
           this.cancelSoundTail();
-          for (const audio of this._audio || []) audio.stop();
+          for (const audio of this._audio || []) {
+            if (!view.settings.sound || audio === this._activeSound || audio._playing) {
+              audio._playing = false;
+              audio.stop();
+            }
+          }
+          this._activeSound = null;
         }
         // Records keep the live hand running offscreen. Its new cards must
         // settle immediately; there is no visible animation timer while hidden.
@@ -382,7 +388,11 @@ module.exports = {
       },
     });
     if (!this._readOnlyAttempt) {
-      if (typeof getApp === 'function') getApp().noirController = this._controller;
+      if (typeof getApp === 'function') {
+        const app = getApp();
+        app.noirController = this._controller;
+        app.noirStopSounds = () => this.stopSounds();
+      }
       this._controller.start();
     } else {
       this._controller.show();
@@ -423,6 +433,7 @@ module.exports = {
       this.call('review', (reviewData) => this.updateReview(reviewData));
   },
   onHide() {
+    const browsingRecords = Boolean(this._browsingRecords);
     stopWindowWatch(this);
     this._hidden = true;
     clearTimeout(this._exitTimer);
@@ -448,8 +459,14 @@ module.exports = {
     this.setPresentationData(stopped);
     this.setData({ finishing: false, flyingChips: [] });
     this._rankEpoch = (this._rankEpoch || 0) + 1;
-    if (!this._browsingRecords) this._controller?.hide();
-    this.stopSounds();
+    if (!browsingRecords) {
+      this._controller?.hide();
+      this.stopSounds();
+    } else {
+      // Foreground record navigation keeps music playing; tearing down ten
+      // InnerAudioContexts can glitch the active audio session.
+      this.quietSounds();
+    }
   },
   onUnload() {
     stopWindowWatch(this);
@@ -458,8 +475,10 @@ module.exports = {
     this._raiseGesture = null;
     clearTimeout(this._resourceTimer);
     clearTimeout(this._resourceMotionTimer);
-    if (typeof getApp === 'function' && getApp().noirController === this._controller)
+    if (typeof getApp === 'function' && getApp().noirController === this._controller) {
       delete getApp().noirController;
+      delete getApp().noirStopSounds;
+    }
     this._motionEpoch = (this._motionEpoch || 0) + 1;
     this.cancelCardMotion();
     this._controller?.destroy();
@@ -844,23 +863,44 @@ module.exports = {
       levelup: 'levelup',
       finaltable: 'finaltable',
     };
-    if (!names[name]) return;
-    // Finish both knocks before a following result cue. Keep only the latest
-    // pending cue, and discard it on hide, mute, retry or a new deal.
-    if (this._checkTail) {
-      this._soundAfterCheck = name;
+    const key = names[name];
+    if (!key) return;
+    const resultCues = new Set(['win', 'champion', 'crowned', 'farewell']);
+    const tailMs = { fold: 180, check: 240, chip: 220, win: 300 };
+    // Let an action cue (check/fold/chip) finish its attack and knocks before a
+    // settlement result cue, and let win sound before a game-end ceremony cue,
+    // instead of cutting the active waveform mid-sample.
+    if (this._checkTail && resultCues.has(name)) {
+      const queue = this._soundQueue || [];
+      this._soundQueue =
+        name === 'win'
+          ? ['win', ...queue.filter((item) => item !== 'win')]
+          : [...queue.filter((item) => item === 'win'), name];
       return;
     }
+    if (!resultCues.has(name)) this.cancelSoundTail();
     try {
-      const audio = this._soundPool?.[names[name]];
+      const audio = this._soundPool?.[key];
       if (!audio) return;
-      // Mini-program audio has no shared mix limiter. Keep the latest UI cue
-      // alone so boosted PCM never sums several independent context peaks.
-      for (const other of this._audio || []) if (other !== audio) other.stop();
-      audio.stop();
+      // Mini-program audio has no shared mix limiter. Stop only active contexts
+      // and reserve headroom while background music (peak 0.43) is playing so
+      // OS summing never exceeds 1.0 (0.43 + 0.793 * 0.68 = 0.969 < 1.0).
+      for (const other of this._audio || []) {
+        if (other !== audio && (other === this._activeSound || other._playing)) {
+          other._playing = false;
+          other.stop();
+        }
+      }
+      if (audio === this._activeSound || audio._playing) {
+        audio._playing = false;
+        audio.stop();
+      }
+      const musicPlaying =
+        typeof getApp === 'function' && Boolean(getApp()?.noirMusic?.getState?.().playing);
+      audio.volume = musicPlaying ? 0.68 : 1;
       audio.seek?.(0);
       this._activeSound = audio;
-      if (name === 'check') this.holdCheck(1000);
+      if (tailMs[key]) this.holdCheck(1000);
       audio.play();
     } catch {
       /* A device can block audio until the first user gesture. */
@@ -874,8 +914,8 @@ module.exports = {
       if (epoch !== (this._soundEpoch || 0)) return;
       this._soundTailTimer = null;
       this._checkTail = false;
-      const next = this._soundAfterCheck;
-      this._soundAfterCheck = null;
+      const queue = this._soundQueue || [];
+      const next = queue.shift();
       if (next && !this._hidden && !this._destroyed && this.data.settings.sound)
         this.playSound(next);
     }, delay);
@@ -886,19 +926,38 @@ module.exports = {
     // Dispose any orphaned contexts before rebuilding a complete sound pool.
     this.stopSounds();
     if (!wx.createInnerAudioContext) return;
+    const tailMs = { fold: 180, check: 240, chip: 220, win: 300 };
+    const trackState = (name, audio) => {
+      audio._playing = false;
+      audio.onPlay?.(() => {
+        audio._playing = true;
+        // Count the cue tail from actual playback, not a potentially slow first
+        // decode. The request-time timeout only bounds a failed player.
+        if (
+          tailMs[name] &&
+          this._activeSound === audio &&
+          this._checkTail &&
+          !this._hidden &&
+          !this._destroyed
+        )
+          this.holdCheck(tailMs[name]);
+      });
+      const clear = () => {
+        audio._playing = false;
+        if (this._activeSound === audio) this._activeSound = null;
+      };
+      audio.onEnded?.(clear);
+      audio.onStop?.(clear);
+      return clear;
+    };
     const shortCue = (name, path) => {
       const audio = wx.createInnerAudioContext({ useWebAudioImplement: true });
       audio.src = path;
       audio.volume = 1;
       audio.obeyMuteSwitch = false;
-      if (name === 'check')
-        audio.onPlay?.(() => {
-          // Count the two knocks from actual playback, not a potentially slow
-          // first decode. The request-time timeout only bounds a failed player.
-          if (this._activeSound === audio && this._checkTail && !this._hidden && !this._destroyed)
-            this.holdCheck(240);
-        });
+      const clear = trackState(name, audio);
       audio.onError((error) => {
+        clear();
         this._audioErrors ||= [];
         this._audioErrors.push({ name, code: error.errCode, message: error.errMsg });
         if (this._audioErrors.length > 8) this._audioErrors.shift();
@@ -911,7 +970,8 @@ module.exports = {
       audio.src = path;
       audio.volume = 1;
       audio.obeyMuteSwitch = false;
-      audio.onError(() => {});
+      const clear = trackState(name, audio);
+      audio.onError(clear);
       this._audio.push(audio);
       this._soundPool[name] = audio;
     };
@@ -931,9 +991,20 @@ module.exports = {
         })
         .catch(() => {});
   },
+  quietSounds() {
+    this.cancelSoundTail();
+    for (const audio of this._audio || []) {
+      if (audio === this._activeSound || audio._playing) {
+        audio._playing = false;
+        audio.stop();
+      }
+    }
+    this._activeSound = null;
+  },
   stopSounds() {
     this.cancelSoundTail();
     (this._audio || []).forEach((audio) => {
+      audio._playing = false;
       audio.stop();
       audio.destroy();
     });
@@ -946,7 +1017,7 @@ module.exports = {
     clearTimeout(this._soundTailTimer);
     this._soundTailTimer = null;
     this._checkTail = false;
-    this._soundAfterCheck = null;
+    this._soundQueue = [];
   },
   act(event) {
     this.cancelRaise();
