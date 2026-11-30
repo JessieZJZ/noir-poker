@@ -5,7 +5,7 @@
 
 <view
   wx:if="{{tableReady}}"
-  class="screen {{homeLocked ? 'home-locked' : ''}} {{(tutorialActive || containedScroll) && !historyReadOnly ? 'tutorial-scroll' : ''}}"
+  class="screen {{tutorialSide ? 'tutorial-side' : ''}} {{homeLocked ? 'home-locked' : ''}} {{(tutorialActive || containedScroll) && !historyReadOnly ? 'tutorial-scroll' : ''}}"
   style="padding-top: {{topInset + 36}}px; padding-bottom: {{bottomInset}}px; {{homeLocked ? 'top: ' + homeOffset + 'px;' : ''}} {{(tutorialActive || containedScroll) && !historyReadOnly ? 'height: ' + windowHeight + 'px;' : ''}}"
 >
   <view
@@ -44,7 +44,7 @@
   </block>
   <view wx:else class="table-panel {{historyReadOnly ? 'history-panel' : ''}}">
     <view
-      class="game-shell entry-{{entryState}} {{historyReadOnly ? 'history-shell' : ''}} {{tutorialSide ? 'tutorial-side' : ''}} {{noticeHold ? 'notice-hold' : ''}}"
+      class="game-shell entry-{{entryState}} {{historyReadOnly ? 'history-shell' : ''}} {{noticeHold ? 'notice-hold' : ''}}"
       style="height: {{tableHeight + tableHeaderHeight + tutorialCoachHeight + (waitingForSeat ? 0 : historyReadOnly || compactActions ? compactDockHeight : liveDockHeight)}}px;"
     >
       <view class="game-header">
@@ -297,46 +297,9 @@
           ></view
         >
       </view>
-      <view
-        wx:if="{{tutorialPlaying}}"
-        class="tutorial-coach"
-        style="{{tutorialSide ? 'top: ' + (topInset + 36 + navHeight + 8) + 'px; bottom: ' + (bottomInset + 8) + 'px;' : 'height: ' + (tutorialCoachHeight - 10) + 'px;'}}"
-      >
-        <view class="tutorial-coach-top">
-          <text class="tutorial-lesson">{{tutorial.lessonLabel}}</text>
-          <button hover-class="none" class="tutorial-exit" bindtap="exitTutorial">退出引导</button>
-        </view>
-        <view class="tutorial-progress" aria-hidden="true"
-          ><view style="width: {{tutorial.progressPercent}}%;"
-        /></view>
-        <scroll-view scroll-y class="tutorial-message">
-          <button
-            wx:if="{{tutorial.canContinue && !tutorial.settled}}"
-            hover-class="none"
-            class="tutorial-next"
-            bindtap="tutorialNext"
-          >
-            {{tutorial.continueLabel}}
-          </button>
-          <view aria-role="status" aria-live="polite"
-            ><text class="tutorial-title">{{tutorial.title}}</text
-            ><text class="tutorial-text">{{tutorial.text}}</text></view
-          >
-          <text wx:if="{{tutorial.detail}}" class="tutorial-detail">{{tutorial.detail}}</text>
-        </scroll-view>
-        <view wx:if="{{tutorial.options.length}}" class="tutorial-options">
-          <button
-            wx:for="{{tutorial.options}}"
-            wx:key="index"
-            hover-class="none"
-            class="{{item.wrong ? 'is-wrong' : ''}}"
-            data-index="{{item.index}}"
-            bindtap="tutorialAnswer"
-          >
-            {{item.text}}
-          </button>
-        </view>
-      </view>
+      <block wx:if="{{tutorialPlaying && !tutorialSide}}">
+        <include src="./tutorial-coach.wxml" />
+      </block>
       <view
         class="action-dock {{tutorialShortDock ? 'tutorial-short-dock' : ''}} {{compactActions ? 'compact-actions' : ''}} {{canAct ? 'is-enabled' : ''}} {{turnPhase ? 'turn-attention' : ''}} turn-{{turnPhase}}"
       >
@@ -532,6 +495,9 @@
       </view>
     </view>
   </view>
+  <block wx:if="{{tutorialSide}}">
+    <include src="./tutorial-coach.wxml" />
+  </block>
   <view wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}" class="practice-panel"
     ><view class="session-title"
       ><view class="session-heading"
@@ -613,7 +579,7 @@
     class="modal-scroll"
     bindscroll="{{profileDetail.scroll}}"
     scroll-top="{{settingsScrollTop}}"
-    ><view class="modal-body">
+    ><view id="settings-content" class="modal-body">
       <view class="settings-module general-settings" aria-label="通用设置">
         <text class="module-title">通用</text>
         <view class="setting-row"
@@ -835,8 +801,19 @@
                 aria-label="关闭风格介绍"
               >
                 <view class="close-icon" /></button></view
-            ><scroll-view scroll-y class="modal-scroll"
-              ><view class="modal-body"
+            ><scroll-view
+              id="profile-scroll"
+              scroll-y
+              scroll-top="{{profileScrollTop}}"
+              class="modal-scroll"
+              ><view
+                id="profile-content"
+                class="modal-body {{pageOrientation === 'auto' ? 'tablet-profile-content' : ''}}"
+                data-tablet="{{pageOrientation === 'auto'}}"
+                bindtouchstart="{{profileDetail.start}}"
+                bindtouchmove="{{profileDetail.move}}"
+                bindtouchend="{{profileDetail.end}}"
+                bindtouchcancel="{{profileDetail.end}}"
                 ><text class="detail-description">{{detailProfile.description}}</text
                 ><view class="profile-axes"
                   ><view class="axis" wx:for="{{detailProfile.axisRows}}" wx:key="id"

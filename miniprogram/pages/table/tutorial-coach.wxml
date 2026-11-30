@@ -1,0 +1,39 @@
+<view
+  class="tutorial-coach"
+  style="{{tutorialSide ? '' : 'height: ' + (tutorialCoachHeight - 10) + 'px;'}}"
+>
+  <view class="tutorial-coach-top">
+    <text class="tutorial-lesson">{{tutorial.lessonLabel}}</text>
+    <button hover-class="none" class="tutorial-exit" bindtap="exitTutorial">退出引导</button>
+  </view>
+  <view class="tutorial-progress" aria-hidden="true"
+    ><view style="width: {{tutorial.progressPercent}}%;"
+  /></view>
+  <scroll-view scroll-y="{{!tutorialSide}}" class="tutorial-message">
+    <button
+      wx:if="{{tutorial.canContinue && !tutorial.settled}}"
+      hover-class="none"
+      class="tutorial-next"
+      bindtap="tutorialNext"
+    >
+      {{tutorial.continueLabel}}
+    </button>
+    <view aria-role="status" aria-live="polite"
+      ><text class="tutorial-title">{{tutorial.title}}</text
+      ><text class="tutorial-text">{{tutorial.text}}</text></view
+    >
+    <text wx:if="{{tutorial.detail}}" class="tutorial-detail">{{tutorial.detail}}</text>
+  </scroll-view>
+  <view wx:if="{{tutorial.options.length}}" class="tutorial-options">
+    <button
+      wx:for="{{tutorial.options}}"
+      wx:key="index"
+      hover-class="none"
+      class="{{item.wrong ? 'is-wrong' : ''}}"
+      data-index="{{item.index}}"
+      bindtap="tutorialAnswer"
+    >
+      {{item.text}}
+    </button>
+  </view>
+</view>

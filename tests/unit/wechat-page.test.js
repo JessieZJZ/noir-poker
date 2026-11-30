@@ -68,6 +68,7 @@ const template = [
   'table-surface.wxml',
   'table-templates.wxml',
   'practice-home.wxml',
+  'tutorial-coach.wxml',
 ]
   .map((name) =>
     readFileSync(new URL('../../miniprogram/pages/table/' + name, import.meta.url), 'utf8'),
@@ -273,7 +274,7 @@ function setup(
   };
   vm.runInNewContext(
     readFileSync(new URL('../../miniprogram/record-navigation.js', import.meta.url), 'utf8'),
-    { module: navigationModule, wx: context.wx, getCurrentPages: () => stack },
+    { ...context, module: navigationModule },
   );
   vm.runInContext(pageSource, context);
   definition = context.module.exports;
@@ -3755,4 +3756,40 @@ test('WeChat Back on the live table asks for a second press before leaving', (t)
   jobs.delete(rearm[0]);
   rearm[1].fn();
   assert.equal(page.data.exitGuard, true);
+});
+
+test('one landscape edge swipe steps back once, even when WeChat also reports native Back', (t) => {
+  const { page, jobs, app } = setup(t, { waiting: true });
+  app.noirWindowSize = { windowWidth: 1080, windowHeight: 810 };
+  page.setData({ pageOrientation: 'auto' });
+  page.openSettings();
+  page.setData({ detailProfile: { name: 'test' } });
+  const swipe = (x, dx, dy) => {
+    page.edgeBackStart({ touches: [{ identifier: 1, clientX: x, clientY: 160 }] });
+    page.edgeBackEnd({
+      touches: [],
+      changedTouches: [{ identifier: 1, clientX: x + dx, clientY: 160 + dy }],
+    });
+  };
+  swipe(6, 50, 2);
+  swipe(6, 90, 140);
+  swipe(40, 120, 0);
+  assert.ok(!jobs.has(page._edgeTimer));
+  swipe(6, 120, 8);
+  page.pageBack(); // Native wins while the fallback is pending.
+  assert.ok(!jobs.has(page._edgeTimer));
+  assert.equal(page.data.detailProfile, null);
+  assert.equal(page.data.settingsOpen, true);
+  page.setData({ detailProfile: { name: 'test' } });
+  swipe(5, 120, 0);
+  jobs.get(page._edgeTimer).fn();
+  assert.equal(page.data.detailProfile, null);
+  page.pageBack(); // Late native callback for the same swipe.
+  assert.equal(page.data.settingsOpen, true);
+  swipe(5, 120, 0);
+  jobs.get(page._edgeTimer).fn();
+  assert.equal(page.data.settingsOpen, false);
+  app.noirWindowSize = { windowWidth: 810, windowHeight: 1080 };
+  swipe(5, 120, 0);
+  assert.ok(!jobs.has(page._edgeTimer));
 });

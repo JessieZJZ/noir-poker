@@ -24,4 +24,56 @@ function scroll(event, owner) {
     panel.setStyle({ top: place(geometry, event.detail.scrollTop) + 'px' });
   owner.callMethod('settingsScrolled', { detail: { scrollTop: event.detail.scrollTop } });
 }
-module.exports = { place: place, sync: sync, scroll: scroll };
+
+// Read actual offsets at touch-down, including any scrolling done outside the
+// detail. During the drag neither native scroll view has to release its finger.
+function range(owner, viewportId, contentId) {
+  var viewport = owner.selectComponent(viewportId).getBoundingClientRect();
+  var content = owner.selectComponent(contentId).getBoundingClientRect();
+  var max = Math.max(0, content.height - viewport.height);
+  return { top: Math.max(0, Math.min(max, viewport.top - content.top)), max: max };
+}
+function start(event, owner) {
+  var state = event.instance.getState();
+  state.drag = null;
+  if (!event.currentTarget.dataset.tablet || event.touches.length !== 1) return;
+  var point = event.touches[0];
+  state.drag = {
+    id: point.identifier,
+    x: point.clientX,
+    y: point.clientY,
+    profile: range(owner, '#profile-scroll', '#profile-content'),
+    settings: range(owner, '#settings-scroll', '#settings-content'),
+  };
+  // A native scroll can change the position without changing the bound value.
+  // Rebase it so the first move can also return to a previously written offset.
+  owner.callMethod('scrollProfileAndSettings', {
+    profileScrollTop: state.drag.profile.top,
+    settingsScrollTop: state.drag.settings.top,
+  });
+}
+function move(event, owner) {
+  var drag = event.instance.getState().drag;
+  var point = event.touches[0];
+  if (!drag || event.touches.length !== 1 || point.identifier !== drag.id) return;
+  var delta = drag.y - point.clientY;
+  var dx = drag.x - point.clientX;
+  drag.x = point.clientX;
+  drag.y = point.clientY;
+  if (Math.abs(delta) <= Math.abs(dx)) return;
+  var profile = drag.profile;
+  var settings = drag.settings;
+  var next = Math.max(0, Math.min(profile.max, profile.top + delta));
+  var remainder = delta - (next - profile.top);
+  profile.top = next;
+  settings.top = Math.max(0, Math.min(settings.max, settings.top + remainder));
+  owner.callMethod('scrollProfileAndSettings', {
+    profileScrollTop: profile.top,
+    settingsScrollTop: settings.top,
+  });
+  return false;
+}
+function end(event) {
+  event.instance.getState().drag = null;
+}
+module.exports = { place: place, sync: sync, scroll: scroll, start: start, move: move, end: end };

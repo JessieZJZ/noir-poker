@@ -82,7 +82,10 @@ try {
     box('.game-shell'),
   ]);
   report.layout = { coach, dock, shell };
-  assert.ok(dock.top >= coach.top + coach.height - 1, 'The dock stays below the coach');
+  if ((await data()).tutorialSide) {
+    assert.ok(coach.left >= shell.left + shell.width, 'The coach occupies its own column');
+    assert.ok(dock.left + dock.width <= coach.left, 'Every action stays beside the coach');
+  } else assert.ok(dock.top >= coach.top + coach.height - 1, 'The dock stays below the coach');
   assert.ok(dock.top + dock.height <= shell.top + shell.height + 1, 'The dock stays in the shell');
 
   let shotTurn = false;

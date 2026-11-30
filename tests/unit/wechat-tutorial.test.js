@@ -285,7 +285,11 @@ test('mini-program bots move on right after the player acts, and a settled hand 
     new URL('../../miniprogram/pages/table/table-surface.wxml', import.meta.url),
     'utf8',
   );
-  assert.match(template, /wx:if="{{tutorial.canContinue && !tutorial.settled}}"/);
+  const panel = readFileSync(
+    new URL('../../miniprogram/pages/table/tutorial-coach.wxml', import.meta.url),
+    'utf8',
+  );
+  assert.match(panel, /wx:if="{{tutorial.canContinue && !tutorial.settled}}"/);
   assert.match(
     template,
     /class="settled-buttons"\s*><button\s+wx:if="{{tutorialPlaying && tutorial.canContinue && tutorial.settled}}"[^>]*bindtap="tutorialNext"/,

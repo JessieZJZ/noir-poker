@@ -127,17 +127,29 @@
 .action-dock.tutorial-short-dock .raise-track {
   display: none;
 }
-/* Landscape tablets: the panel leaves the shell, whose overflow would clip it. */
-.game-shell.tutorial-side {
-  margin-right: 312px;
+.screen.tutorial-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  column-gap: 12px;
+  align-items: start;
+  align-content: start;
 }
-.tutorial-side .tutorial-coach {
-  position: fixed;
-  right: 9px;
-  z-index: 3;
-  width: 300px;
+.screen.tutorial-side > .nav,
+.screen.tutorial-side > .activity-panel,
+.screen.tutorial-side > .compliance-footer {
+  grid-column: 1 / -1;
+}
+.screen.tutorial-side > .table-panel {
+  grid-column: 1;
+}
+.screen.tutorial-side > .tutorial-coach {
+  grid-column: 2;
   height: auto;
-  margin: 0;
+  margin: 8px 0 0;
+}
+.tutorial-side .tutorial-message {
+  flex: none;
+  height: auto;
 }
 .tutorial-side .tutorial-options {
   grid-template-columns: minmax(0, 1fr);

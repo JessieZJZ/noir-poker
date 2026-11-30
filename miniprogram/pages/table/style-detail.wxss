@@ -61,3 +61,8 @@
 .profile-stage.detail-open > .profile-grid {
   visibility: hidden;
 }
+
+/* A tablet drag that starts here drives both scroll views through either edge. */
+.tablet-profile-content {
+  touch-action: none;
+}

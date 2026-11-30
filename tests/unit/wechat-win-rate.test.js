@@ -67,7 +67,10 @@ function openPage({ query = {} } = {}) {
       if (name === '../pages/table/presentation.js') return presentation.exports;
       if (name === '../device-orientation.js') return orientation.exports;
       assert.equal(name, '../record-navigation.js');
-      return { returnToGame: () => calls.push('return') };
+      return {
+        returnToGame: () => calls.push('return'),
+        landscapeBackEvents: { cancelEdgeBack() {} },
+      };
     },
   });
   const page = {

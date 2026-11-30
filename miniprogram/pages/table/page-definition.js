@@ -72,6 +72,7 @@ const PROFILE_AXES = [
 ];
 
 module.exports = {
+  ...navigation.landscapeBackEvents,
   data: {
     tableReady: false,
     topInset: 24,
@@ -146,6 +147,7 @@ module.exports = {
     detailProfile: null,
     selectedProfile: 'balanced',
     settingsScrollTop: 0,
+    profileScrollTop: 0,
     smallBlindEditing: false,
     smallBlindDraft: '',
     comparisonOpen: false,
@@ -426,6 +428,7 @@ module.exports = {
       this.call('review', (reviewData) => this.updateReview(reviewData));
   },
   onHide() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._hidden = true;
     this.closeResourceMenu();
@@ -456,6 +459,7 @@ module.exports = {
     this.stopSounds();
   },
   onUnload() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._destroyed = true;
     clearTimeout(this._exitTimer);
@@ -470,6 +474,7 @@ module.exports = {
     this.stopSounds();
   },
   onResize(event) {
+    this.cancelEdgeBack();
     if (!this.updateWindow(event)) return;
     this.closeResourceMenu();
     if (!this.data.settingsOpen) return;
@@ -1104,7 +1109,9 @@ module.exports = {
     this._profileGeometry = null;
     this.call('clearStakesError');
     this.setData({ smallBlindEditing: false, smallBlindDraft: '' });
-    this.setOverlay({ settingsOpen: true, settingsScrollTop: 0 }, () => this.measureProfiles());
+    this.setOverlay({ settingsOpen: true, settingsScrollTop: 0, profileScrollTop: 0 }, () =>
+      this.measureProfiles(),
+    );
   },
   closeSettings() {
     this.closeSelect();
@@ -1323,16 +1330,19 @@ module.exports = {
       viewHeight,
     };
   },
+  scrollProfileAndSettings(offsets) {
+    if (this.data.settingsOpen && this.data.detailProfile) this.setData(offsets);
+  },
   settingsScrolled(event) {
     this._settingsScroll = event.detail.scrollTop;
-    this.closeSelect();
+    if (this.data.selection) this.closeSelect();
   },
   toggleComparison() {
     this.setData({ comparisonOpen: !this.data.comparisonOpen });
   },
   closeProfile() {
     this._profileEpoch = (this._profileEpoch || 0) + 1;
-    this.setData({ detailProfile: null, detailBounds: null });
+    this.setData({ detailProfile: null, detailBounds: null, profileScrollTop: 0 });
   },
   copyResearchSource(event) {
     const url = event.currentTarget.dataset.url;
@@ -1480,19 +1490,33 @@ module.exports = {
   // Android Back and the browser Back do on the Web. With no layer open the
   // tutorial closes; otherwise the first press asks for a second one within
   // EXIT_CONFIRM_MS before the mini program may leave.
+  backWithinPage() {
+    if (this.closeTopLayer()) return true;
+    if (!this.data.tutorialActive) return false;
+    this.tutorialBack();
+    return true;
+  },
   pageBack() {
     // The container also fires beforeleave when the page itself turns its
     // show off: the re-arm below, a layer closed by its own button, the
     // tutorial ending or the exit prompt. Those are not a Back.
     if (this._rearmingGuard || !this.backGuardShown()) return;
-    // One Back, one step: a closed layer leaves the tutorial running.
-    if (this.closeTopLayer()) {
+    this.cancelEdgeBack();
+    if (Date.now() < this._edgeHandledUntil) {
+      this._edgeHandledUntil = 0;
       this.rearmBackGuard();
       return;
     }
-    if (this.data.tutorialActive) {
-      this.tutorialBack();
+    // One Back, one step: a closed layer leaves the tutorial running.
+    if (this.backWithinPage()) {
       this.rearmBackGuard();
+      return;
+    }
+    this.backFromTable();
+  },
+  backFromTable() {
+    if (!this.data.exitGuard) {
+      wx.exitMiniProgram?.({});
       return;
     }
     wx.showToast?.({ title: '再按一次退出', icon: 'none', duration: EXIT_CONFIRM_MS });

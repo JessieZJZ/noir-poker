@@ -53,4 +53,43 @@ const navigation = createRecordNavigation({
   api: wx,
   pages: () => getCurrentPages(),
 });
-module.exports = { ...navigation, createRecordNavigation };
+// iPad WeChat can leave a landscape edge swipe in the WebView. Give native
+// Back the first opportunity, then handle one step on the page that received it.
+const landscapeBackEvents = {
+  edgeBackStart(event) {
+    this.cancelEdgeBack();
+    const point = event.touches[0];
+    if (
+      this.data.pageOrientation !== 'auto' ||
+      event.touches.length !== 1 ||
+      !point ||
+      point.clientX > 24
+    )
+      return;
+    const size =
+      getApp().noirWindowSize || (wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync());
+    if (size.windowWidth <= size.windowHeight) return;
+    this._edgeTouch = { id: point.identifier, x: point.clientX, y: point.clientY };
+    this._edgeHandledUntil = 0;
+  },
+  cancelEdgeBack() {
+    this._edgeTouch = null;
+    clearTimeout(this._edgeTimer);
+  },
+  edgeBackEnd(event) {
+    const start = this._edgeTouch;
+    this._edgeTouch = null;
+    const end = event.changedTouches[0];
+    if (!start || !end || end.identifier !== start.id || event.touches.length) return;
+    const dx = end.clientX - start.x;
+    if (dx < 64 || dx < 2 * Math.abs(end.clientY - start.y)) return;
+    this._edgeTimer = setTimeout(() => {
+      const stack = getCurrentPages();
+      if (stack[stack.length - 1] !== this) return;
+      if (this.backWithinPage?.()) this._edgeHandledUntil = Date.now() + 400;
+      else if (stack.length > 1) wx.navigateBack({ delta: 1 });
+      else this.backFromTable?.();
+    }, 160);
+  },
+};
+module.exports = { ...navigation, createRecordNavigation, landscapeBackEvents };

@@ -124,6 +124,7 @@ function pickerTitle(view) {
   );
 }
 Page({
+  ...navigation.landscapeBackEvents,
   data: {
     topInset: 24,
     bottomInset: 0,
@@ -147,6 +148,7 @@ Page({
     this.sync();
   },
   onResize(event) {
+    this.cancelEdgeBack();
     this.updateWindow(event);
     this.revealTarget();
   },
@@ -159,10 +161,12 @@ Page({
     this._session.resume();
   },
   onHide() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._session.pause();
   },
   onUnload() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._session.pause();
   },
@@ -221,6 +225,11 @@ Page({
   },
   deleteCard() {
     this._session.clearTarget();
+  },
+  backWithinPage() {
+    if (!this.data.pickerOpen) return false;
+    this.closePicker();
+    return true;
   },
   closePicker() {
     this._session.closePicker();
