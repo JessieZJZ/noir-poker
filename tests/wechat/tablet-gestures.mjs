@@ -65,7 +65,9 @@ try {
   assert.ok(Math.abs(coach.top - panel.top) <= 1);
   assert.ok(coach.left + coach.width <= windowWidth);
   assert.equal(await (await table.$('.tutorial-coach')).style('position'), 'relative');
-  assert.ok(await table.$('.screen > .tutorial-coach'));
+  const activity = await frame('.activity-panel');
+  assert.ok(activity.top >= panel.top + panel.height, 'The activity starts below the full table');
+  assert.equal(await (await table.$('.tutorial-coach')).style('grid-column-start'), '2');
   report.lesson = { coach, panel, dock };
   await mini.screenshot({ path: path.join(output, 'lesson.png') });
   await back(table, '.screen');

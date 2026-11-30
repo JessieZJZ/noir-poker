@@ -3760,7 +3760,7 @@ test('WeChat Back on the live table asks for a second press before leaving', (t)
 });
 
 test('one landscape edge swipe steps back once, even when WeChat also reports native Back', (t) => {
-  const { page, jobs, app } = setup(t, { waiting: true });
+  const { page, jobs, app, info } = setup(t, { waiting: true });
   app.noirWindowSize = { windowWidth: 1080, windowHeight: 810 };
   page.setData({ pageOrientation: 'auto' });
   page.openSettings();
@@ -3791,6 +3791,10 @@ test('one landscape edge swipe steps back once, even when WeChat also reports na
   jobs.get(page._edgeTimer).fn();
   assert.equal(page.data.settingsOpen, false);
   app.noirWindowSize = { windowWidth: 810, windowHeight: 1080 };
+  Object.assign(info, { windowWidth: 1080, windowHeight: 810 });
+  swipe(5, 120, 0);
+  assert.ok(jobs.has(page._edgeTimer), 'A new route still recognizes the landscape device window');
+  Object.assign(info, app.noirWindowSize);
   swipe(5, 120, 0);
   assert.ok(!jobs.has(page._edgeTimer));
 });

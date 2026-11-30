@@ -130,6 +130,7 @@
 .screen.tutorial-side {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
+  grid-auto-rows: max-content;
   column-gap: 12px;
   align-items: start;
   align-content: start;

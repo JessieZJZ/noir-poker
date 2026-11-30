@@ -66,9 +66,14 @@ const landscapeBackEvents = {
       point.clientX > 24
     )
       return;
-    const size =
-      getApp().noirWindowSize || (wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync());
-    if (size.windowWidth <= size.windowHeight) return;
+    // A newly pushed page can briefly report portrait bounds while the
+    // tablet window is still landscape. Rotation can also reach the view first.
+    const rendered = getApp().noirWindowSize;
+    const native = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+    if (!(
+      rendered?.windowWidth > rendered?.windowHeight || native.windowWidth > native.windowHeight
+    ))
+      return;
     this._edgeTouch = { id: point.identifier, x: point.clientX, y: point.clientY };
     this._edgeHandledUntil = 0;
   },
