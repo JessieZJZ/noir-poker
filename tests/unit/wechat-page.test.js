@@ -1226,7 +1226,8 @@ test('WeChat boosted sound cues keep only the latest context active and respect 
     audios.filter((audio) => audio.playing),
     [fold],
   );
-  const stopped = fold.stopCount;
+  assert.equal(fold.stopCount, undefined, 'Idle contexts are not stopped on join');
+  const stopped = fold.stopCount || 0;
   page.playSound('call');
   assert.equal(fold.stopCount, stopped + 1);
   assert.equal(call.playCount, 1);
@@ -3792,4 +3793,56 @@ test('one landscape edge swipe steps back once, even when WeChat also reports na
   app.noirWindowSize = { windowWidth: 810, windowHeight: 1080 };
   swipe(5, 120, 0);
   assert.ok(!jobs.has(page._edgeTimer));
+});
+
+test('WeChat reserves cue headroom while music plays, sequences action -> win -> ceremony without cutting waveforms, and keeps the sound pool across records', async (t) => {
+  const { page, audios, jobs, clockNow, app } = setup(t);
+  await new Promise((resolve) => setImmediate(resolve));
+  let musicPlaying = true;
+  app.noirMusic = {
+    getState: () => ({ playing: musicPlaying }),
+    unlock() {},
+    setEnabled() {},
+    setActive() {},
+  };
+  const fold = page._soundPool.fold,
+    win = page._soundPool.win,
+    champion = page._soundPool.champion;
+  page.playSound('fold');
+  assert.equal(fold.volume, 0.68, 'Headroom reserved while music plays so OS sum stays < 1.0');
+  const foldStops = fold.stopCount || 0;
+  // Hand settlement and coronation emitted in the same turn queue behind fold.
+  page.playSound('win');
+  page.playSound('champion');
+  assert.equal(fold.stopCount || 0, foldStops, 'Fold attack is not truncated mid-waveform');
+  assert.equal(win.playCount || 0, 0);
+  assert.equal(champion.playCount || 0, 0);
+  const firstTail = page._soundTailTimer,
+    firstJob = jobs.get(firstTail);
+  assert.equal(firstJob.due - clockNow(), 180);
+  jobs.delete(firstTail);
+  firstJob.fn();
+  assert.equal(win.playCount, 1, 'Win enters after fold completes');
+  assert.equal(champion.playCount || 0, 0, 'Champion waits for win onset');
+  const secondTail = page._soundTailTimer,
+    secondJob = jobs.get(secondTail);
+  assert.equal(secondJob.due - clockNow(), 300);
+  musicPlaying = false;
+  jobs.delete(secondTail);
+  secondJob.fn();
+  assert.equal(champion.playCount, 1, 'Ceremony cheer follows win');
+  assert.equal(champion.volume, 1, 'Full unity gain when background music is paused/muted');
+
+  // Opening records in the foreground silences active cues without destroying
+  // the ten pooled contexts; true App backgrounding still destroys them.
+  const poolBefore = [...page._audio];
+  page.openRecords();
+  page.onHide();
+  assert.deepEqual([...page._audio], poolBefore);
+  assert.ok(poolBefore.every((audio) => !audio.destroyed));
+  page.onShow();
+  assert.deepEqual([...page._audio], poolBefore, 'No duplicate context churn on record return');
+  app.noirStopSounds();
+  assert.equal(page._audio.length, 0);
+  assert.ok(poolBefore.every((audio) => audio.destroyed));
 });

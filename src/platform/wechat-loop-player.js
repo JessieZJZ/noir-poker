@@ -1,5 +1,10 @@
 import { BACKGROUND_MUSIC_VOLUME, loopFor, loopPosition } from '../ui/background-music.js';
-import { createMusicFade, MUSIC_PAUSE_FADE_MS } from '../ui/music-fade.js';
+import {
+  createMusicFade,
+  MUSIC_ENTRY_FADE_MS,
+  MUSIC_PAUSE_FADE_MS,
+  MUSIC_RESUME_FADE_MS,
+} from '../ui/music-fade.js';
 
 // Decode the local AAC once. BufferSource plays from the start, then loops the
 // musical period on the audio clock, without a JS timer, a second player or a
@@ -12,16 +17,19 @@ export function createWechatLoopPlayer(wx, { loadSource, schedule, unschedule, n
   } catch {
     return fallback();
   }
-  let gain, buffer, loop, node, loading, backup, suspending;
+  let gain, buffer, loop, node, loading, backup, suspending, rampTimer;
   let wanted = false,
     disposed = false,
     closed = false,
+    entered = false,
+    gainBusy = false,
     offset = null,
-    started = 0;
-  const param = () => gain?.gain;
-  const canRamp = () =>
-    typeof param()?.linearRampToValueAtTime === 'function' &&
-    typeof param()?.setValueAtTime === 'function';
+    started = 0,
+    rampStartedAt = 0,
+    rampDurationMs = 0;
+  const canRamp = (target = gain) =>
+    typeof target?.gain?.linearRampToValueAtTime === 'function' &&
+    typeof target?.gain?.setValueAtTime === 'function';
   const fade = createMusicFade({
     schedule,
     unschedule,
@@ -32,33 +40,50 @@ export function createWechatLoopPlayer(wx, { loadSource, schedule, unschedule, n
       gain.gain.value = value * BACKGROUND_MUSIC_VOLUME;
     },
   });
+  function cancelRampTimer() {
+    if (rampTimer !== undefined) unschedule(rampTimer);
+    rampTimer = undefined;
+  }
   function cancelSuspend() {
     if (suspending !== undefined) unschedule(suspending);
     suspending = undefined;
   }
   // With `fade`, ramp to silence on the audio clock and stop at its end.
-  function stop(fade = false) {
-    if (!node) return;
+  function stop(fadeOut = false) {
+    cancelRampTimer();
+    if (!node) return false;
     offset = loopPosition(offset + Math.max(0, context.currentTime - started), loop);
-    const previous = node;
+    const previous = node,
+      previousGain = gain;
     node = null;
     previous.onended = null;
-    if (fade && canRamp()) {
+    if (fadeOut && canRamp(previousGain)) {
       const at = context.currentTime;
-      const value = gain.gain.value;
-      gain.gain.cancelScheduledValues?.(at);
-      gain.gain.setValueAtTime(value, at);
-      gain.gain.linearRampToValueAtTime(0, at + MUSIC_PAUSE_FADE_MS / 1000);
+      // Estimate in-progress audio-clock fade-in level if paused before settling.
+      let value = previousGain.gain.value;
+      if (rampDurationMs > 0 && value === 0) {
+        const elapsed = Math.max(0, (at - rampStartedAt) * 1000);
+        value = Math.min(1, elapsed / rampDurationMs) * BACKGROUND_MUSIC_VOLUME;
+      }
+      rampDurationMs = 0;
+      previousGain.gain.cancelScheduledValues?.(at);
+      previousGain.gain.setValueAtTime(value, at);
+      previousGain.gain.linearRampToValueAtTime(0, at + MUSIC_PAUSE_FADE_MS / 1000);
+      // Detach so a quick resume allocates a fresh GainNode rather than cutting
+      // this fading voice mid-waveform.
+      gainBusy = true;
       try {
         previous.stop(at + MUSIC_PAUSE_FADE_MS / 1000 + 0.02);
       } catch {}
       previous.onended = () => {
         try {
           previous.disconnect();
+          if (previousGain !== gain) previousGain.disconnect();
         } catch {}
       };
       return true;
     }
+    rampDurationMs = 0;
     try {
       previous.stop();
     } catch {}
@@ -70,6 +95,7 @@ export function createWechatLoopPlayer(wx, { loadSource, schedule, unschedule, n
   function close() {
     if (closed) return;
     cancelSuspend();
+    cancelRampTimer();
     stop();
     fade.pause();
     try {
@@ -99,20 +125,48 @@ export function createWechatLoopPlayer(wx, { loadSource, schedule, unschedule, n
         else Promise.resolve(resumed).catch(useFallback);
       }
       if (!wanted || disposed || closed || context.state !== 'running' || !buffer || node) return;
+      if (gainBusy) {
+        const fresh = context.createGain();
+        fresh.gain.value = 0;
+        fresh.connect(context.destination);
+        gain = fresh;
+        gainBusy = false;
+      }
+      const voiceGain = gain;
       const next = context.createBufferSource();
       next.buffer = buffer;
       next.loop = true;
       next.loopStart = loop.start;
       next.loopEnd = loop.end;
-      next.connect(gain);
+      next.connect(voiceGain);
       next.onended = () => {
         if (node === next && wanted) useFallback();
       };
       node = next;
       started = context.currentTime;
       offset ??= loop.start;
-      next.start(0, offset);
-      fade.start();
+      if (canRamp(voiceGain)) {
+        // Sample-accurate audio-clock fade-in avoids 40 ms JS staircase steps
+        // that cause zipper crackle during setData card animations.
+        const duration = entered ? MUSIC_RESUME_FADE_MS : MUSIC_ENTRY_FADE_MS;
+        entered = true;
+        rampStartedAt = started;
+        rampDurationMs = duration;
+        cancelRampTimer();
+        voiceGain.gain.cancelScheduledValues?.(started);
+        voiceGain.gain.setValueAtTime(0, started);
+        voiceGain.gain.linearRampToValueAtTime(BACKGROUND_MUSIC_VOLUME, started + duration / 1000);
+        next.start(0, offset);
+        rampTimer = schedule(() => {
+          rampTimer = undefined;
+          rampDurationMs = 0;
+          if (gain === voiceGain && !closed && wanted)
+            voiceGain.gain.value = BACKGROUND_MUSIC_VOLUME;
+        }, duration);
+      } else {
+        next.start(0, offset);
+        fade.start();
+      }
     } catch {
       useFallback();
     }

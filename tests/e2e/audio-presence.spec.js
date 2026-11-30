@@ -227,3 +227,44 @@ test('the shipped AAC reserves phone-mix headroom and Web Audio bounds coinciden
   for (const [name, worst] of Object.entries(result.crackle))
     expect(worst, name).toBeLessThan(0.015);
 });
+
+test('hand-ending actions stagger win after the action transient so peaks do not stack', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__scheduledCues = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+      if (this.buffer && this.buffer.duration < 60) {
+        window.__scheduledCues.push({
+          samples: this.buffer.length,
+          when,
+          now: this.context.currentTime,
+        });
+      }
+      return start.call(this, when, ...rest);
+    };
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.qa);
+  // Unlock audio with a real gesture, then isolate Hero against a BB 3-bet so
+  // Hero's fold settles the hand in the same turn.
+  await page.locator('#opponents-button').click();
+  await page.locator('#opponents-dialog .close-dialog').click();
+  await page.evaluate(() => {
+    window.qa.heroTurn(5);
+    window.qa.seatAction('raise', 150);
+    window.qa.seatAction('fold');
+    window.qa.seatAction('fold');
+    window.qa.seatAction('fold');
+    window.qa.seatAction('raise', 400);
+    window.__scheduledCues.length = 0;
+  });
+  await page.locator('#fold-button').click();
+  const cues = await page.evaluate(() => window.__scheduledCues);
+  const foldCue = cues.find((c) => c.samples === 7938);
+  const winCue = cues.find((c) => c.samples === 15876);
+  expect(foldCue).toBeTruthy();
+  expect(winCue).toBeTruthy();
+  expect(winCue.when - foldCue.when).toBeGreaterThanOrEqual(0.16);
+});

@@ -6,6 +6,7 @@ export {
   SOUND_PEAK_CEILING,
   SYNTHESIZED_SOUND_CUES,
   limitSoundMix,
+  createAudioContext,
   createSoundOutput,
   soundWav,
 } from './sound-synth.js';
