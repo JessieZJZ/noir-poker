@@ -73,7 +73,7 @@ test('a settings scroll moves the open introduction and still reaches the page',
   assert.equal(calls.length, 3);
 });
 
-test('one tablet drag consumes only the remaining detail distance and transfers the rest at either edge', () => {
+test('one touch drag consumes only the remaining detail distance and transfers the rest at either edge', () => {
   const { start, move, end } = load();
   const rects = {
     '#settings-scroll': { top: 100, height: 500 },
@@ -92,7 +92,7 @@ test('one tablet drag consumes only the remaining detail distance and transfers 
   };
   const event = (x, y) => ({
     instance: { getState: () => state },
-    currentTarget: { dataset: { tablet: true } },
+    currentTarget: { dataset: { chain: true } },
     touches: [{ identifier: 2, clientX: x, clientY: y }],
   });
   start(event(200, 240), owner);

@@ -808,8 +808,8 @@
               class="modal-scroll"
               ><view
                 id="profile-content"
-                class="modal-body {{pageOrientation === 'auto' ? 'tablet-profile-content' : ''}}"
-                data-tablet="{{pageOrientation === 'auto'}}"
+                class="modal-body {{chainProfileScroll ? 'chained-profile-content' : ''}}"
+                data-chain="{{chainProfileScroll}}"
                 bindtouchstart="{{profileDetail.start}}"
                 bindtouchmove="{{profileDetail.move}}"
                 bindtouchend="{{profileDetail.end}}"

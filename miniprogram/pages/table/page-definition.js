@@ -12,6 +12,7 @@ const {
 const { completeBoardForPractice, rankText } = require('../../shared/engine/poker.js');
 const navigation = require('../../record-navigation.js');
 const {
+  deviceInfo,
   pageOrientation,
   windowInfo,
   watchWindow,
@@ -616,9 +617,15 @@ module.exports = {
     }
     // The table budget stays identical through fold, settlement and retry.
     const chrome = viewportChrome(info.windowWidth, info.windowHeight);
+    const device = deviceInfo(wx, measured);
+    const orientation = pageOrientation(wx, measured, app, device);
     const viewport = {
       ...chrome,
-      pageOrientation: pageOrientation(wx, measured, app),
+      pageOrientation: orientation,
+      chainProfileScroll:
+        orientation === 'auto' ||
+        device.platform === 'ios' ||
+        /iphone|ipod/i.test(device.model || ''),
       topInset,
       bottomInset,
       windowHeight: info.windowHeight,

@@ -4769,7 +4769,7 @@ export async function nativeScenarios(app) {
         await app.evaluate((direction) => {
           const detail = document.querySelector('#profile-detail');
           detail.scrollTop =
-            direction === 'bottom' ? detail.scrollHeight - detail.clientHeight - 12 : 12;
+            direction === 'bottom' ? detail.scrollHeight - detail.clientHeight - 48 : 48;
         }, direction);
         const before = await offsets();
         const down = direction === 'bottom';
@@ -4777,7 +4777,8 @@ export async function nativeScenarios(app) {
         results[direction] = await app.waitFor(
           async () => {
             const after = await offsets();
-            return (after.settings - before.settings) * (down ? 1 : -1) > 12
+            const reachedEdge = Math.abs(after.detail - (down ? after.limit : 0)) <= 1;
+            return reachedEdge && (after.settings - before.settings) * (down ? 1 : -1) > 12
               ? { before, after }
               : null;
           },

@@ -20,13 +20,15 @@ test('iOS profile drag forwards both edges and keeps scroll inside the profile b
   touch('touchstart', 20, 70);
   assert.equal(touch('touchmove', 20, 100), true);
   assert.equal(settings.scrollTop, 270);
-  assert.equal(touch('touchmove', 20, 85), false);
+  assert.equal(touch('touchmove', 20, 85), true);
+  assert.equal(detail.scrollTop, 15);
   detail.scrollTop = 100;
-  assert.equal(touch('touchmove', 20, 60), false);
+  assert.equal(touch('touchmove', 20, 60), true);
+  assert.equal(detail.scrollTop, 125);
   assert.equal(settings.scrollTop, 270);
-  detail.scrollTop = 500;
+  detail.scrollTop = 490;
   assert.equal(touch('touchmove', 25, 30, false), false);
-  assert.equal(settings.scrollTop, 300);
+  assert.equal(settings.scrollTop, 290);
   assert.equal(touch('touchmove', 80, 25), false);
   touch('touchcancel');
   assert.equal(touch('touchmove', 80, 0), false);
@@ -37,5 +39,5 @@ test('iOS profile drag forwards both edges and keeps scroll inside the profile b
     false,
     'The inline profile leaves browser scrolling alone',
   );
-  assert.equal(settings.scrollTop, 300);
+  assert.equal(settings.scrollTop, 290);
 });

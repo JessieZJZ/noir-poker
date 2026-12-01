@@ -36,7 +36,7 @@ function range(owner, viewportId, contentId) {
 function start(event, owner) {
   var state = event.instance.getState();
   state.drag = null;
-  if (!event.currentTarget.dataset.tablet || event.touches.length !== 1) return;
+  if (!event.currentTarget.dataset.chain || event.touches.length !== 1) return;
   var point = event.touches[0];
   state.drag = {
     id: point.identifier,

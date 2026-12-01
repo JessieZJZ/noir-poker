@@ -1,12 +1,16 @@
 // Phones keep portrait pages. Full-screen dimensions identify tablets even
 // while their current window is narrow (split screen) or the keyboard is open.
 // iPad also uses app.json's resizable flag, which applies to every page.
-function pageOrientation(api, info, app) {
-  if (app.noirPageOrientation) return app.noirPageOrientation;
-  let device;
+function deviceInfo(api, fallback) {
   try {
-    device = api.getDeviceInfo?.();
-  } catch {}
+    return api.getDeviceInfo?.() || fallback;
+  } catch {
+    return fallback;
+  }
+}
+function pageOrientation(api, info, app, device) {
+  if (app.noirPageOrientation) return app.noirPageOrientation;
+  device = device || deviceInfo(api, info);
   const shortestScreen = Math.min(Number(info.screenWidth), Number(info.screenHeight));
   const shortestWindow = Math.min(Number(info.windowWidth), Number(info.windowHeight));
   const tablet =
@@ -58,4 +62,4 @@ function watchWindow(page) {
     })
     .exec();
 }
-module.exports = { pageOrientation, windowInfo, watchWindow, stopWindowWatch };
+module.exports = { deviceInfo, pageOrientation, windowInfo, watchWindow, stopWindowWatch };

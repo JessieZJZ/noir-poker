@@ -75,7 +75,8 @@
     background: #13282a;
     box-shadow: 0 8px 28px #0005;
   }
-  .native-ios .profile-stage > .profile-detail {
+  .native-ios .profile-stage[data-detail-open='true'] > .profile-detail {
+    touch-action: pan-x pinch-zoom;
     overscroll-behavior-y: none;
   }
   .profile-stage .profile-detail-heading {

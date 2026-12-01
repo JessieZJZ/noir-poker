@@ -1,26 +1,43 @@
 export function chainProfileTouchScroll(detail, settings, isOpen) {
   let previous = null;
-  const track = ({ touches }) => {
-    previous = touches.length === 1 ? touches[0] : null;
-  };
-  detail.addEventListener('touchstart', track, { passive: true });
-  detail.addEventListener('touchend', track, { passive: true });
-  detail.addEventListener('touchcancel', () => (previous = null), { passive: true });
+  const point = ({ identifier, clientX, clientY }) => ({ identifier, clientX, clientY });
+  const reset = () => (previous = null);
+  detail.addEventListener(
+    'touchstart',
+    ({ touches }) => {
+      previous = isOpen() && touches.length === 1 ? point(touches[0]) : null;
+    },
+    { passive: true },
+  );
+  detail.addEventListener('touchend', reset, { passive: true });
+  detail.addEventListener('touchcancel', reset, { passive: true });
   detail.addEventListener(
     'touchmove',
     (event) => {
-      const prior = previous;
-      track(event);
-      if (!isOpen() || !prior || !previous || prior.identifier !== previous.identifier) return;
-      const delta = prior.clientY - previous.clientY;
-      if (Math.abs(delta) <= Math.abs(prior.clientX - previous.clientX)) return;
-      const end = detail.scrollHeight - detail.clientHeight;
-      if (delta > 0 ? detail.scrollTop < end - 1 : detail.scrollTop > 1) return;
+      const current = event.touches[0];
+      if (
+        !previous ||
+        !isOpen() ||
+        event.touches.length !== 1 ||
+        current.identifier !== previous.identifier
+      ) {
+        reset();
+        return;
+      }
+      const delta = previous.clientY - current.clientY;
+      const horizontal = previous.clientX - current.clientX;
+      previous = point(current);
+      if (Math.abs(delta) <= Math.abs(horizontal)) return;
 
-      // WKWebView keeps vertical touch gestures latched to the detail at its
-      // limits. Hand off movement there and keep native scrolling inside it.
+      // Take vertical movement from the first move. Once WebKit latches a
+      // native pan to the inner scroll view it can stop delivering touchmoves.
       if (event.cancelable) event.preventDefault();
-      settings.scrollTop += delta;
+      const limit = Math.max(0, detail.scrollHeight - detail.clientHeight);
+      const from = Math.min(limit, Math.max(0, detail.scrollTop));
+      const to = Math.min(limit, Math.max(0, from + delta));
+      detail.scrollTop = to;
+      const remaining = delta - (to - from);
+      if (remaining) settings.scrollTop += remaining;
     },
     { passive: false },
   );

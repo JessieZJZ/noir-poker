@@ -62,7 +62,7 @@
   visibility: hidden;
 }
 
-/* A tablet drag that starts here drives both scroll views through either edge. */
-.tablet-profile-content {
+/* A touch drag that starts here drives both scroll views through either edge. */
+.chained-profile-content {
   touch-action: none;
 }

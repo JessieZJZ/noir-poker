@@ -483,14 +483,14 @@ test('iOS detail touch movement forwards both scroll edges to the outer settings
       }
     };
     const before = body.scrollTop;
-    panel.scrollTop = panel.scrollHeight;
+    panel.scrollTop = panel.scrollHeight - panel.clientHeight - 15;
     swipe(200, 140);
     const down = body.scrollTop;
-    panel.scrollTop = 0;
+    panel.scrollTop = 15;
     swipe(140, 200);
     return { before, down, up: body.scrollTop };
   });
-  expect(offsets.down).toBe(offsets.before + 60);
+  expect(offsets.down).toBe(offsets.before + 45);
   expect(offsets.up).toBe(offsets.before);
 });
 

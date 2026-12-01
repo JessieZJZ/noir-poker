@@ -2078,6 +2078,7 @@ test('WeChat record navigation keeps live bot progress and actual app background
 
 test('WeChat resources share a fixed layer and the menu label rotates only while closed', (t) => {
   const { page, jobs, wx } = setup(t);
+  page._controller.hide();
   let measure;
   wx.createSelectorQuery = () => ({
     select(selector) {
@@ -2090,7 +2091,6 @@ test('WeChat resources share a fixed layer and the menu label rotates only while
     },
     exec() {},
   });
-  page._controller.hide();
   page.startResourceRotation();
   const tick = () => {
     const timer = jobs.get(page._resourceTimer);
@@ -3849,4 +3849,18 @@ test('WeChat reserves cue headroom while music plays, sequences action -> win ->
   app.noirStopSounds();
   assert.equal(page._audio.length, 0);
   assert.ok(poolBefore.every((audio) => audio.destroyed));
+});
+
+test('WeChat selects continuous profile scrolling on iPhone, including the DevTools phone model', (t) => {
+  const { page, wx, info } = setup(t, { waiting: true });
+  Object.assign(info, { windowWidth: 390, windowHeight: 844 });
+  for (const [device, expected] of [
+    [{ platform: 'ios', model: 'iPhone' }, true],
+    [{ platform: 'devtools', model: 'iPhone 12/13 mini' }, true],
+    [{ platform: 'android', model: 'Pixel' }, false],
+  ]) {
+    wx.getDeviceInfo = () => device;
+    page.updateWindow();
+    assert.equal(page.data.chainProfileScroll, expected);
+  }
 });

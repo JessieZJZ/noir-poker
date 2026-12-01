@@ -1,4 +1,4 @@
-// Run in a landscape iPad DevTools window. Measure the rendered scroll views after each drag.
+// Measure actual scroll offsets in landscape iPad or portrait iPhone DevTools.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -49,11 +49,7 @@ async function offsets() {
     max: copy.height - inner.height,
   };
 }
-try {
-  assert.equal(table.path, 'pages/table/table');
-  const { windowWidth, windowHeight, waitingForSeat } = await table.data();
-  assert.ok(windowWidth > windowHeight && windowHeight >= 600);
-  report.viewport = [windowWidth, windowHeight];
+async function tutorialLayout(windowWidth, waitingForSeat) {
   await tap(table, '#resource-menu-button');
   await tap(table, '#resource-tutorial');
   await tap(table, '.tutorial-sheet-actions .primary');
@@ -73,7 +69,8 @@ try {
   await back(table, '.screen');
   await wait(async () => !(await table.data('tutorialActive')));
   assert.equal(await table.data('waitingForSeat'), waitingForSeat);
-
+}
+async function profileScroll() {
   await tap(table, '.settings-button');
   const settings = await wait(() => table.$('#settings-scroll'));
   const card = await wait(() => table.$('[data-id="owen"].profile-card'));
@@ -103,6 +100,8 @@ try {
     report[direction < 0 ? 'top' : 'bottom'] = { before, after };
   }
   await mini.screenshot({ path: path.join(output, 'settings.png') });
+}
+async function landscapeBack(waitingForSeat) {
   await back(table, '#settings-scroll');
   await wait(async () => !(await table.data('detailProfile')));
   assert.equal(await table.data('settingsOpen'), true);
@@ -121,6 +120,25 @@ try {
     assert.equal((await mini.pageStack()).length, 1);
     assert.equal(await table.data('waitingForSeat'), waitingForSeat);
   }
+}
+try {
+  assert.equal(table.path, 'pages/table/table');
+  const { windowWidth, windowHeight, waitingForSeat, chainProfileScroll } = await table.data();
+  const phone = process.argv.includes('--iphone');
+  assert.ok(chainProfileScroll, 'The runtime selected scroll handoff on this device');
+  assert.ok(
+    phone
+      ? windowWidth < 600 && windowWidth < windowHeight
+      : windowWidth > windowHeight && windowHeight >= 600,
+  );
+  report.viewport = [windowWidth, windowHeight];
+  if (!phone) await tutorialLayout(windowWidth, waitingForSeat);
+  await profileScroll();
+  if (phone) {
+    await tap(table, '#profile-detail .close');
+    await tap(table, '.settings-modal .modal-header .close');
+    await wait(async () => !(await table.data('settingsOpen')));
+  } else await landscapeBack(waitingForSeat);
   report.status = 'passed';
 } finally {
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
