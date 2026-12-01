@@ -276,6 +276,21 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      # A shared HTTP cache can serve an expired signed GitHub release redirect
+      # to Xcode (HTTP 618). SwiftPM verifies these archives against Package.swift.
+      - name: Fetch locked SwiftPM binary archives with fresh release redirects
+        run: |
+          version=$(node -p "require('./node_modules/@capacitor/ios/package.json').version")
+          cache_dir="$HOME/Library/Caches/org.swift.swiftpm/artifacts"
+          mkdir -p "$cache_dir"
+          for framework in Capacitor Cordova; do
+            url="https://github.com/ionic-team/capacitor-swift-pm/releases/download/$version/$framework.xcframework.zip"
+            cache_key=$(printf '%s' "$url" | tr -c '[:alnum:]' '_')
+            curl --fail --silent --show-error --location --retry 3 \
+              "$url?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-${{ matrix.group }}" \
+              --output "$RUNNER_TEMP/$framework.zip"
+            mv "$RUNNER_TEMP/$framework.zip" "$cache_dir/$cache_key"
+          done
       - run: npm run mobile:ios
       - name: Package simulator app without a distribution signature
         run: ditto -c -k --sequesterRsrc --keepParent .artifacts/mobile/ios/Build/Products/Debug-iphonesimulator/App.app .artifacts/mobile/noir-poker-ios-simulator.zip
