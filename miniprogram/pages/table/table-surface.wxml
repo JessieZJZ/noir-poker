@@ -45,6 +45,7 @@
     scroll-y="{{!historyReadOnly && !homeLocked}}"
     enhanced="{{!historyReadOnly}}"
     bounces="{{false}}"
+    show-scrollbar="{{false}}"
     scroll-into-view="{{tableScrollTarget}}"
   >
     <view wx:if="{{!historyReadOnly}}" id="table-start-a" />

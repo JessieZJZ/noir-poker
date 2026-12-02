@@ -716,6 +716,7 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
   );
   assert.ok(audios.every((audio) => audio.volume === 1));
   const beforeOverlay = scrolls.length;
+  const beforeTarget = page.data.tableScrollTarget;
   for (const [open, close] of [
     ['openSettings', 'closeSettings'],
     ['openGuide', 'closeGuide'],
@@ -724,7 +725,7 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
   ]) {
     page[open]();
     assert.equal(page.data.homeLocked, true);
-    assert.equal(page.data.tableScrollTarget, '');
+    assert.equal(page.data.tableScrollTarget, beforeTarget);
     page[close]();
     assert.equal(page.data.homeLocked, false);
     assert.equal(scrolls.length, beforeOverlay);
@@ -1701,7 +1702,7 @@ test('Chinese-only settings start with sound enabled and select real dark option
   const config = JSON.parse(
     readFileSync(new URL('../../miniprogram/pages/table/table.json', import.meta.url)),
   );
-  assert.equal(config.disableScroll, false);
+  assert.equal(config.disableScroll, true);
 });
 
 test('seat inspection is available only after settlement and does not alter cards, statistics or payouts', (t) => {
@@ -3422,7 +3423,8 @@ test('WeChat practice home uses the real local routes and starts only one hand',
   page.joinTable();
   assert.equal(page._controller.getGame().hand, 1);
   assert.equal(page.data.waitingForSeat, false);
-  assert.deepEqual(scrolls, [0]);
+  assert.deepEqual(scrolls, []);
+  assert.equal(page.data.tableScrollTarget, 'table-start-a');
 });
 
 test('WeChat tablet touch chrome reserves its real height and crossing the breakpoint preserves the hand', (t) => {
