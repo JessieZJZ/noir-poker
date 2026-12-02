@@ -52,16 +52,19 @@ const waitElement = (selector) =>
     () => page.$(selector),
     (element) => !!element,
   );
-// The table fits phone screens, so the page often has nothing to scroll.
-// Returns -1 when it cannot scroll; otherwise waits for the page's own record.
+// A compact view may have no scroll range. Read live and archive offsets
+// from their own scroll surfaces so tests never confuse the two.
 const scrollTo = async (top) => {
-  const scroll = await page.$('#table-scroll');
-  const content = await page.$('.table-content');
-  if (top && (await content.size()).height <= (await scroll.size()).height + 1) return -1;
+  const live = page.path === 'pages/table/table';
+  const surface = await page.$(live ? '.table-content' : '.screen');
+  const height = live
+    ? (await (await page.$('#table-scroll')).size()).height
+    : await page.data('windowHeight');
+  if (top && (await surface.size()).height <= height + 1) return -1;
   await scrollPage(mini, top);
   return wait(
     `Actual page scroll ${top}`,
-    () => tableScrollOffset(page),
+    async () => (live ? tableScrollOffset(page) : -(await surface.offset()).top),
     (actual) => (top ? actual > 0 : actual <= 1),
     10000,
   );
