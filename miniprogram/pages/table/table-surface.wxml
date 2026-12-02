@@ -6,7 +6,7 @@
 <view
   wx:if="{{tableReady}}"
   class="screen {{historyReadOnly ? '' : 'live-screen'}} {{homeLocked ? 'home-locked' : ''}}"
-  style="padding-top: {{topInset + 36}}px; padding-bottom: {{bottomInset}}px; {{historyReadOnly && homeLocked ? 'top: ' + homeOffset + 'px;' : ''}} {{historyReadOnly ? '' : 'height: ' + windowHeight + 'px;'}}"
+  style="padding-top: {{topInset + 36}}px; padding-bottom: {{bottomInset}}px; {{historyReadOnly && homeLocked ? 'top: ' + homeOffset + 'px;' : ''}}"
 >
   <view
     class="nav {{waitingForSeat ? 'practice-home-nav' : ''}} {{compactNav ? 'nav-compact' : ''}}"
@@ -594,14 +594,18 @@
 <view
   wx:if="{{settingsOpen}}"
   class="modal settings-modal"
-  style="top: 0; bottom: 0; padding-top: {{52 + topInset}}px; padding-bottom: {{16 + bottomInset}}px;"
+  style="top: 0; bottom: 0; padding-top: {{topInset}}px; padding-bottom: {{16 + bottomInset}}px;"
 >
-  <view class="modal-header"
-    ><template is="table-brand" /><text class="eyebrow">SETTINGS</text
-    ><button hover-class="none" class="close" bindtap="closeSettings" aria-label="关闭设置">
+  <view class="modal-header tool-page-nav"
+    ><template is="table-brand" /> ><button
+      hover-class="none"
+      class="close"
+      bindtap="closeSettings"
+      aria-label="关闭设置"
+    >
       <view class="close-icon" /></button
   ></view>
-  <view class="settings-title">设置</view>
+  <view class="settings-title tool-page-heading">设置</view>
   <scroll-view
     scroll-y
     id="settings-scroll"

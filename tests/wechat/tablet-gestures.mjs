@@ -95,6 +95,22 @@ async function profileScroll() {
   await tap(table, '.settings-button');
   const settings = await wait(() => table.$('#settings-scroll'));
   const card = await wait(() => table.$('[data-id="owen"].profile-card'));
+  const [nav, title, module] = await Promise.all(
+    ['.settings-modal > .tool-page-nav', '.settings-title', '.general-settings'].map(frame),
+  );
+  const { topInset, windowWidth, windowHeight } = await table.data();
+  const inset = windowWidth >= 601 && windowHeight >= 601 ? 20 : 12;
+  assert.equal(nav.top, topInset);
+  assert.equal(nav.left, inset);
+  assert.equal(nav.height, 36);
+  assert.equal(title.top, nav.top + nav.height);
+  assert.equal(title.left, nav.left);
+  assert.equal(module.left, nav.left);
+  assert.ok(
+    Number(await (await table.$('.settings-modal')).style('z-index')) >
+      Number(await (await table.$('.nav')).style('z-index')),
+  );
+  report.settingsHeader = { nav, title, module };
   const [count, blinds] = await Promise.all(['#select-count', '#small-blind-button'].map(frame));
   assert.ok(blinds.top - (count.top + count.height) >= 6, 'The settings controls have a gap');
   report.settingsGap = blinds.top - count.top - count.height;

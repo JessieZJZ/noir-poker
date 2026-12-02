@@ -6,7 +6,7 @@
   capture-bind:touchcancel="cancelEdgeBack"
 >
   <view class="records-chrome" style="height: {{topInset + 36}}px;">
-    <view class="records-nav" style="top: {{topInset}}px;">
+    <view class="records-nav tool-page-nav" style="top: {{topInset}}px;">
       <template is="table-brand" />
     </view>
   </view>
@@ -14,7 +14,7 @@
     class="records-screen"
     style="padding-top: {{topInset + 36}}px; padding-bottom: {{bottomInset}}px;"
   >
-    <view class="records-heading"><text>对局记录</text></view>
+    <view class="records-heading tool-page-heading"><text>对局记录</text></view>
     <view wx:if="{{!sessions.length}}" class="records-empty"
       >还没有对局记录，开始练习后自动保存。</view
     >

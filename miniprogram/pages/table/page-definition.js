@@ -196,7 +196,23 @@ module.exports = {
       } catch {}
     this._audio = [];
     if (!this._readOnlyAttempt) this.preloadSounds();
-    this._controller = createWechatController({
+    // The preview toolbar can recreate just the Page on iPad rotation.
+    // Delay attachment only when there is a suspended controller to reclaim.
+    if (!this._readOnlyAttempt) {
+      const app = getApp();
+      const pending = app.noirPreviewRotation;
+      if (pending) {
+        delete app.noirPreviewRotation;
+        clearTimeout(pending.expiry);
+        this._rotationCandidate = pending;
+        this._rotationTimer = setTimeout(() => this.finishTableLoad(), 1500);
+        return;
+      }
+    }
+    this.attachTable();
+  },
+  tablePresentation() {
+    return {
       // The worker is its own subpackage. Until it has downloaded, a review
       // runs the same analysis on the page thread.
       createReviewWorker:
@@ -378,15 +394,7 @@ module.exports = {
             this.cardMotionPatch(peekId, 'peekArriving'),
           );
       },
-      readOnlyAttempt: this._readOnlyAttempt || null,
-      readOnlySessionNumber: this._readOnlySessionNumber || null,
-      snapshots: this._readOnlyAttempt ? undefined : createSnapshotFiles() || undefined,
-      recordsBudget: WECHAT_RECORDS_BUDGET,
       toast: (title) => wx.showToast?.({ title, icon: 'none', duration: 3000 }),
-      storage: {
-        getItem: (key) => wx.getStorageSync(key) || null,
-        setItem: (key, value) => wx.setStorageSync(key, value),
-      },
       sound: (name) => this.playSound(name),
       wager: (id) => this.flyChips(id),
       publishAttention: (turnPhase) => {
@@ -396,18 +404,62 @@ module.exports = {
         if (!this._hidden && !this._destroyed && this.data.settings.vibration)
           wx.vibrateShort?.({ type: 'light', fail: () => {} });
       },
-    });
+    };
+  },
+  attachTable(retained) {
+    const handlers = this.tablePresentation();
+    const presentation = retained?.presentation || {};
+    presentation.handlers = handlers;
+    this._controllerPresentation = presentation;
+    this._controller =
+      retained?.controller ||
+      createWechatController({
+        ...Object.fromEntries(
+          Object.entries(handlers).map(([name, handler]) => [
+            name,
+            handler && ((...args) => presentation.handlers?.[name](...args)),
+          ]),
+        ),
+        storage: {
+          getItem: (key) => wx.getStorageSync(key) || null,
+          setItem: (key, value) => wx.setStorageSync(key, value),
+        },
+        readOnlyAttempt: this._readOnlyAttempt || null,
+        readOnlySessionNumber: this._readOnlySessionNumber || null,
+        snapshots: this._readOnlyAttempt ? undefined : createSnapshotFiles() || undefined,
+        recordsBudget: WECHAT_RECORDS_BUDGET,
+      });
     if (!this._readOnlyAttempt) {
       if (typeof getApp === 'function') {
         const app = getApp();
         app.noirController = this._controller;
         app.noirStopSounds = () => this.stopSounds();
       }
-      this._controller.start();
+      if (retained) {
+        this._controller.show();
+        if (retained.settings) {
+          const { scrollTop, profile } = retained.settings;
+          this.setOverlay({ settingsOpen: true, settingsScrollTop: scrollTop }, () => {
+            if (profile) this.viewProfile({ currentTarget: { dataset: { id: profile } } });
+            else this.measureProfiles();
+          });
+        }
+      } else this._controller.start();
     } else {
       this._controller.show();
       this._initialHistoryShown = true;
     }
+  },
+  finishTableLoad(event) {
+    const pending = this._rotationCandidate;
+    if (!pending) return;
+    clearTimeout(this._rotationTimer);
+    this._rotationCandidate = null;
+    const { windowWidth, windowHeight } = event?.detail?.size || {};
+    const rotated =
+      windowWidth > 0 && windowHeight > 0 && windowWidth > windowHeight !== pending.landscape;
+    if (!rotated) pending.controller.destroy();
+    this.attachTable(rotated ? pending : undefined);
   },
   joinTable() {
     if (this.call('join')) this.scrollTableToTop();
@@ -494,12 +546,65 @@ module.exports = {
     }
     this._motionEpoch = (this._motionEpoch || 0) + 1;
     this.cancelCardMotion();
-    this._controller?.destroy();
+    this.releaseTable();
     this.stopSounds();
+  },
+  releaseTable() {
+    clearTimeout(this._rotationTimer);
+    const app = getApp();
+    let pending = this._rotationCandidate;
+    this._rotationCandidate = null;
+    if (
+      !pending &&
+      this._controller &&
+      this.data.pageOrientation === 'auto' &&
+      !this._readOnlyAttempt &&
+      deviceInfo(wx, wx.getSystemInfoSync?.())?.platform === 'devtools'
+    ) {
+      const { windowWidth, windowHeight, settingsOpen, detailProfile, selectedProfile } = this.data;
+      this._controllerPresentation.handlers = null;
+      this._controller.hide();
+      pending = {
+        controller: this._controller,
+        presentation: this._controllerPresentation,
+        // The tool can deliver a resize to the old page just before unloading it.
+        landscape:
+          this._previousPreviewOrientation?.expires >= Date.now()
+            ? this._previousPreviewOrientation.landscape
+            : windowWidth > windowHeight,
+        settings: settingsOpen
+          ? {
+              scrollTop: this._settingsScroll || 0,
+              profile: detailProfile ? selectedProfile : null,
+            }
+          : null,
+      };
+    }
+    if (!pending) {
+      this._controller?.destroy();
+      return;
+    }
+    clearTimeout(app.noirPreviewRotation?.expiry);
+    app.noirPreviewRotation?.controller.destroy();
+    app.noirPreviewRotation = pending;
+    pending.expiry = setTimeout(() => {
+      if (app.noirPreviewRotation !== pending) return;
+      delete app.noirPreviewRotation;
+      pending.controller.destroy();
+    }, 5000);
   },
   onResize(event) {
     this.cancelEdgeBack();
-    if (!this.updateWindow(event)) return;
+    const wasLandscape = this.data.windowWidth > this.data.windowHeight;
+    const resized = this.updateWindow(event);
+    if (
+      this._controller &&
+      resized &&
+      wasLandscape !== this.data.windowWidth > this.data.windowHeight
+    )
+      this._previousPreviewOrientation = { landscape: wasLandscape, expires: Date.now() + 1000 };
+    if (this._tableReady && event?.rendered && this._rotationCandidate) this.finishTableLoad(event);
+    if (!resized) return;
     this.closeResourceMenu();
     if (!this.data.settingsOpen) return;
     // The style choices moved: measure them after the new layout and keep an
@@ -514,6 +619,7 @@ module.exports = {
     );
   },
   onReady() {
+    this._tableReady = true;
     watchWindow(this);
   },
   setPresentationData(patch, callback) {
@@ -587,17 +693,22 @@ module.exports = {
       measured.windowWidth > 0 &&
       measured.windowHeight >
         viewportChrome(measured.windowWidth, measured.windowHeight).chromeHeight;
-    if (valid && (!app.noirViewport || app.noirViewport.windowWidth !== measured.windowWidth))
+    if (
+      valid &&
+      (!app.noirViewport ||
+        app.noirViewport.windowWidth !== measured.windowWidth ||
+        (!this.data.smallBlindEditing &&
+          event?.rendered &&
+          app.noirViewport.windowHeight !== measured.windowHeight) ||
+        app.noirViewport.bottomInset !== measured.bottomInset)
+    )
       app.noirViewport = {
         ...measured,
         safeArea: measured.safeArea ? { ...measured.safeArea } : undefined,
       };
     const info = app.noirViewport || measured;
     const topInset = info.statusBarHeight || 24;
-    const bottomInset = Math.max(
-      0,
-      info.windowHeight - (info.safeArea?.bottom || info.windowHeight),
-    );
+    const bottomInset = info.bottomInset;
     // Custom navigation still keeps WeChat's native top-right menu capsule.
     // Leave a conservative capsule-sized space if an older runtime cannot measure it.
     let navRightInset = 104;

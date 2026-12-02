@@ -740,12 +740,14 @@
   flex: 1;
 }
 .settings-modal {
-  padding: 16px;
-  background: #14202a;
+  z-index: 22;
+  padding: 0 12px;
+  background: #0b1017;
   line-height: 1.5;
 }
-.settings-modal .modal-header {
-  flex-basis: 44px;
+.settings-modal > .tool-page-nav {
+  position: relative;
+  flex: 0 0 36px;
   padding: 0;
   border: 0;
 }
@@ -755,10 +757,14 @@
   max-width: 44px;
   height: 44px;
 }
-.settings-title {
-  font-size: 23px;
-  font-weight: 500;
-  margin: 10px 0 16px;
+.settings-modal > .tool-page-nav .close {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 36px;
 }
 .settings-modal .modal-body {
   padding: 2px 2px 18px;

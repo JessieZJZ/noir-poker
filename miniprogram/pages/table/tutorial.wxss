@@ -298,6 +298,7 @@
 /* The fixed-height shell keeps the navigation outside the native scroll view.
    Only the table content can move when the user flings or hits a scroll edge. */
 .screen.live-screen {
+  height: 100vh;
   overflow: hidden;
 }
 .live-screen .nav {

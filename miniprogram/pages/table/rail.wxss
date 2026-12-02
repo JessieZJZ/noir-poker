@@ -743,9 +743,6 @@
   vertical-align: middle;
 }
 /* Match the Web settings grid, including long proper names and inactive seats. */
-.settings-modal {
-  background: #15222c;
-}
 .settings-modal .profile-card {
   width: 100%;
   max-width: 100%;
@@ -1060,11 +1057,8 @@
   text-align: left;
 }
 
-.settings-title {
-  margin-bottom: 13px;
-}
 .settings-modal .modal-body {
-  padding: 3px;
+  padding: 0 0 18px;
 }
 .settings-save-row {
   padding-top: 14px;

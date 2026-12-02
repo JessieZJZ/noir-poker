@@ -29,7 +29,15 @@ function windowInfo(api, event, app) {
   // across route changes so returning to the table cannot restore stale size.
   if (size?.windowWidth > 0 && size?.windowHeight > 0)
     app.noirWindowSize = { windowWidth: size.windowWidth, windowHeight: size.windowHeight };
-  return { ...info, ...app.noirWindowSize };
+  const measured = { ...info, ...app.noirWindowSize };
+  // The API's safe area belongs to its own viewport. Applying it before the
+  // API catches up to a real resize can create a large false bottom inset.
+  const currentSafeArea =
+    measured.windowWidth === info.windowWidth && measured.windowHeight === info.windowHeight;
+  const bottomInset = currentSafeArea
+    ? Math.max(0, info.windowHeight - (info.safeArea?.bottom || info.windowHeight))
+    : 0;
+  return { ...measured, bottomInset };
 }
 function stopWindowWatch(page) {
   page._viewportEpoch = (page._viewportEpoch || 0) + 1;
@@ -45,7 +53,10 @@ function watchWindow(page) {
     .selectViewport()
     .boundingClientRect((rect) => {
       if (page._viewportEpoch !== epoch || !(rect?.width > 0 && rect?.height > 0)) return;
-      page.onResize({ detail: { size: { windowWidth: rect.width, windowHeight: rect.height } } });
+      page.onResize({
+        rendered: true,
+        detail: { size: { windowWidth: rect.width, windowHeight: rect.height } },
+      });
       // DevTools can rotate the view without updating the service-side window
       // API or emitting Page.onResize. Watch the rendered width as well. Its
       // initial matching result is ignored; a width change remeasures once.

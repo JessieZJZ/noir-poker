@@ -79,7 +79,7 @@ Page({
     this.setData({
       pageOrientation: pageOrientation(wx, info, getApp()),
       topInset: info.statusBarHeight || 24,
-      bottomInset: Math.max(0, info.windowHeight - (info.safeArea?.bottom || info.windowHeight)),
+      bottomInset: info.bottomInset,
     });
   },
   refreshRecords(force = false) {

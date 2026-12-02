@@ -303,7 +303,9 @@ function setup(
       job.fn();
     }
   }
-  t.after(() => page.onUnload());
+  t.after(() => {
+    if (!page._destroyed) page.onUnload();
+  });
   function flush() {
     for (let count = 0; jobs.size; count++) {
       assert.ok(count < 300, 'platform jobs must be bounded');
@@ -830,6 +832,57 @@ test('WeChat rendered resize events override a stale window API through records 
   assert.equal(page.data.liveDockHeight, 208);
   assert.equal(page.data.settingsOpen, true);
   assert.equal(JSON.stringify(page._controller.getGame()), before);
+});
+
+test('DevTools preview rotation reattaches the live deal to a rebuilt tablet page', (t) => {
+  const { page, app, wx, definition, stack } = setup(t, {
+    info: {
+      screenWidth: 1080,
+      screenHeight: 810,
+      windowWidth: 1080,
+      windowHeight: 810,
+      safeArea: { top: 20, bottom: 810 },
+      statusBarHeight: 20,
+    },
+  });
+  wx.getDeviceInfo = () => ({ platform: 'devtools', model: 'iPad 7' });
+  page.openSettings();
+  const controller = page._controller;
+  const game = controller.getGame();
+  const portrait = {
+    rendered: true,
+    detail: { size: { windowWidth: 810, windowHeight: 1080 } },
+  };
+  // Preview delivers the new geometry to the outgoing page before recreating it.
+  page.onResize(portrait);
+  assert.equal(page.data.bottomInset, 0, 'Ignore the stale landscape coordinate frame');
+  page.onUnload();
+  const incoming = { ...definition, data: copy(definition.data), setData: page.setData };
+  stack.splice(0, 1, incoming);
+  incoming.onLoad();
+  incoming.onReady();
+  incoming.onResize(portrait);
+  assert.equal(incoming._controller, controller);
+  assert.equal(app.noirController, controller);
+  assert.equal(incoming._controller.getGame(), game);
+  assert.equal(incoming.data.waitingForSeat, false);
+  assert.equal(incoming.data.settingsOpen, true);
+  assert.equal(incoming.data.liveDockHeight, 208);
+  assert.equal(incoming.data.bottomInset, 0);
+  incoming.onUnload();
+  const sameOrientation = { ...definition, data: copy(definition.data), setData: page.setData };
+  stack.splice(0, 1, sameOrientation);
+  sameOrientation.onLoad();
+  sameOrientation.onReady();
+  sameOrientation.onResize(portrait);
+  assert.notEqual(
+    sameOrientation._controller,
+    controller,
+    'Reload at the same orientation is a new page',
+  );
+  assert.equal(sameOrientation.data.settingsOpen, false);
+  wx.getDeviceInfo = () => ({ platform: 'ios', model: 'iPad 7' });
+  sameOrientation.onUnload();
 });
 
 test('WeChat records and source pages keep tablet rotation when resized or reopened', (t) => {
@@ -2627,8 +2680,11 @@ test('WeChat history uses a compact review dock and records display the shared t
     new URL('../../miniprogram/pages/records/records.wxss', import.meta.url),
     'utf8',
   );
-  assert.match(markup, /class="records-nav"[^>]*>\s*<template is="table-brand"/);
-  assert.match(markup, /<view class="records-heading"><text>对局记录<\/text><\/view>/);
+  assert.match(markup, /class="records-nav tool-page-nav"[^>]*>\s*<template is="table-brand"/);
+  assert.match(
+    markup,
+    /<view class="records-heading tool-page-heading"><text>对局记录<\/text><\/view>/,
+  );
   assert.match(template, /class="nav [^>]*>\s*<template\s+is="table-brand"/);
   assert.doesNotMatch(markup, /records-back|返回游戏/);
   assert.doesNotMatch(markup, /每一局的练习足迹/);

@@ -19,15 +19,6 @@ page {
 .records-nav {
   position: absolute;
   left: 12px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-}
-.records-heading {
-  margin-bottom: 16px;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.4;
 }
 .records-empty {
   padding: 36px 20px;
@@ -242,9 +233,6 @@ page {
   }
   .records-nav {
     left: 20px;
-  }
-  .records-heading {
-    font-size: 24px;
   }
   .session-number,
   .hand-profit {
