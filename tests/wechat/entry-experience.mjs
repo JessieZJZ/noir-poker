@@ -189,8 +189,12 @@ try {
   assert.ok(arrowSize.width >= 34 && arrowSize.height >= 34);
   assert.ok(labelBox.left + labelSize.width < arrowBox.left);
   assert.ok(arrowBox.left + arrowSize.width < joinBox.left + joinSize.width);
-  const homeSize = await (await page.$('.practice-home')).size();
-  assert.ok(homeSize.width <= (await page.data()).windowWidth);
+  const home = await page.$('.practice-home');
+  const homeSize = await home.size();
+  const homeOffset = await home.offset();
+  const viewport = await (await page.$('.screen')).size();
+  assert.ok(homeSize.width <= viewport.width);
+  assert.ok(Math.abs(homeOffset.left * 2 + homeSize.width - viewport.width) <= 1);
   await (await page.$('#home-rankings-button')).tap();
   await wait(
     async () => (await page.data()).guideScrollTarget === 'hand-rankings',

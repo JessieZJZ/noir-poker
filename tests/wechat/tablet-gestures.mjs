@@ -126,7 +126,17 @@ async function profileScroll() {
   await mini.screenshot({ path: path.join(output, 'settings.png') });
 }
 async function liveScroll() {
-  if (await table.data('waitingForSeat')) await tap(table, '#join-table-button');
+  if (await table.data('waitingForSeat')) {
+    const [home, heading, viewport] = await Promise.all(
+      ['.practice-home', '.practice-home-nav', '.screen'].map(frame),
+    );
+    assert.ok(Math.abs(home.left * 2 + home.width - viewport.width) <= 1);
+    assert.ok(Math.abs(home.left - heading.left) <= 1);
+    assert.equal(home.width, heading.width);
+    report.practiceHome = { home, heading };
+    await mini.screenshot({ path: path.join(output, 'practice-home.png') });
+    await tap(table, '#join-table-button');
+  }
   await wait(() => table.$('.activity-panel'));
   const view = await table.$('#table-scroll');
   const initial = await frame('.nav');
