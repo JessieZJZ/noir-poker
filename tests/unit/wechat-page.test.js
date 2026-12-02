@@ -444,7 +444,7 @@ test('WeChat publishes the practice home atomically after the launch artwork', (
   // "你" and the badge are siblings, so the badge can keep Web's gap.
   assert.match(
     template,
-    /<text>你<\/text\s*><text wx:if="\{\{!waitingForSeat\}\}" class="position">/,
+    /<text>你<\/text\s*><text\s+wx:if="\{\{!waitingForSeat\}\}"\s+class="position"\s*>/,
   );
 });
 
@@ -3012,11 +3012,11 @@ test('WeChat final cards retain readable phone dimensions within the unchanged f
 test('WeChat practice heading owns reset during the hand', () => {
   assert.match(
     template,
-    /class="practice-panel"\s*><view class="session-title"\s*><view class="session-heading"\s*><text>{{sessionTitle}}<\/text\s*><text wx:if="{{standingText}}" class="standing-tag {{standingClass}}"\s*>{{standingText}}<\/text\s*><\/view\s*><button wx:if="{{!over}}" class="practice-reset"[^>]*bindtap="resetPractice">\s*重新开局\s*<\/button\s*>/,
+    /class="practice-panel"\s*><view class="session-title"\s*><view class="session-heading"\s*><text>{{sessionTitle}}<\/text\s*><text wx:if="{{standingText}}" class="standing-tag {{standingClass}}"\s*>{{standingText}}<\/text\s*><\/view\s*><button\s+wx:if="{{!over}}"\s+class="practice-reset"[^>]*bindtap="resetPractice"\s*>\s*重新开局\s*<\/button\s*>/,
   );
   assert.match(
     template,
-    /wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}" class="practice-panel"/,
+    /wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}"\s+class="practice-panel"/,
   );
   assert.doesNotMatch(
     template,
