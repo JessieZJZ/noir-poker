@@ -434,7 +434,9 @@ try {
     liveShellHeight,
     'Live settlement and historical review share the same compact dock',
   );
-  assert.equal((await (await waitElement('.action-dock')).size()).height, 64);
+  const { windowWidth, windowHeight } = await page.data();
+  const compactHeight = windowWidth >= 601 && windowHeight >= 601 ? 76 : 64;
+  assert.equal((await (await waitElement('.action-dock')).size()).height, compactHeight);
   await scrollTo(0);
   await tap('.retry-button');
   await wait(

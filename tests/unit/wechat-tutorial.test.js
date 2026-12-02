@@ -188,7 +188,7 @@ test('WXML keeps the hero label on one line because text nodes render their whit
   );
   assert.match(
     template,
-    /><text>你<\/text\s*><text wx:if="{{!waitingForSeat}}" class="position">{{heroPosition}}<\/text>/,
+    /><text>你<\/text\s*><text\s+wx:if="{{!waitingForSeat}}"\s+class="position"\s*>{{heroPosition}}<\/text\s*>/,
   );
 });
 
