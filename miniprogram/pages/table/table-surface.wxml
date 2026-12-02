@@ -70,7 +70,9 @@
               </block>
               <text wx:if="{{replay}}" class="replay">重打 {{replay}}</text>
             </view>
-            <view class="blind-info"><text>盲注</text><text class="bright">{{blindText}}</text></view>
+            <view class="blind-info"
+              ><text>盲注</text><text class="bright">{{blindText}}</text></view
+            >
           </view>
           <view class="hint-slot">
             <text wx:if="{{historyReadOnly}}" class="history-start-time">{{historyStartedAt}}</text>
@@ -284,7 +286,9 @@
                     class="hero-identity {{tutorialFocus.position || tutorialFocus.stack ? 'tutorial-focus' : ''}}"
                     ><view class="hero-name-text"
                       ><text>你</text
-                      ><text wx:if="{{!waitingForSeat}}" class="position">{{heroPosition}}</text></view
+                      ><text wx:if="{{!waitingForSeat}}" class="position"
+                        >{{heroPosition}}</text
+                      ></view
                     ><view wx:if="{{rebuying}}" class="stack stack-refill refill-hold"
                       ><text class="refill-final">{{heroStackFinal}}</text
                       ><text class="refill-count">{{heroStack}}</text></view
@@ -301,7 +305,11 @@
                 ><text class="farewell-note">{{farewell.note}}</text></view
               ></view
             >
-            <view wx:for="{{tableNotices}}" wx:key="key" class="table-notice-stage" aria-role="status"
+            <view
+              wx:for="{{tableNotices}}"
+              wx:key="key"
+              class="table-notice-stage"
+              aria-role="status"
               ><view class="table-notice-band table-notice-{{item.kind}}"
                 ><text class="table-notice-title">{{item.title}}</text
                 ><text class="table-notice-caption">{{item.caption}}</text></view
@@ -509,14 +517,21 @@
       <block wx:if="{{tutorialSide}}">
         <include src="./tutorial-coach.wxml" />
       </block>
-      <view wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}" class="practice-panel"
+      <view
+        wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}"
+        class="practice-panel"
         ><view class="session-title"
           ><view class="session-heading"
             ><text>{{sessionTitle}}</text
             ><text wx:if="{{standingText}}" class="standing-tag {{standingClass}}"
               >{{standingText}}</text
             ></view
-          ><button wx:if="{{!over}}" class="practice-reset" hover-class="none" bindtap="resetPractice">
+          ><button
+            wx:if="{{!over}}"
+            class="practice-reset"
+            hover-class="none"
+            bindtap="resetPractice"
+          >
             重新开局
           </button></view
         ><view class="session-balance"
