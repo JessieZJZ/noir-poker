@@ -885,11 +885,8 @@
 .settings-modal .stakes-setting-row {
   font-size: 15px;
   line-height: 1.5;
-  /* The blind values sit level with the 起始盲注 title, as on Web. */
+  margin-top: 8px;
   align-items: flex-start;
-}
-.settings-modal .stakes-setting-row .stakes-values {
-  margin-top: -6px;
 }
 #big-blind-value {
   font-size: 15px;

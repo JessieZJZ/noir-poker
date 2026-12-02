@@ -1,43 +1,73 @@
 export function chainProfileTouchScroll(detail, settings, isOpen) {
-  let previous = null;
-  const point = ({ identifier, clientX, clientY }) => ({ identifier, clientX, clientY });
-  const reset = () => (previous = null);
+  let drag = null;
+  let frame = 0;
+
+  function paint() {
+    frame = 0;
+    if (!drag || !isOpen()) return;
+    if (drag.detailDirty) detail.scrollTop = drag.detailTop;
+    if (drag.settingsDirty) settings.scrollTop = drag.settingsTop;
+    drag.detailDirty = drag.settingsDirty = false;
+  }
+
+  function end() {
+    if (frame) cancelAnimationFrame(frame);
+    paint();
+    drag = null;
+  }
+
   detail.addEventListener(
     'touchstart',
     ({ touches }) => {
-      previous = isOpen() && touches.length === 1 ? point(touches[0]) : null;
+      end();
+      if (!isOpen() || touches.length !== 1) return;
+      const { identifier, clientX, clientY } = touches[0];
+      const limit = Math.max(0, detail.scrollHeight - detail.clientHeight);
+      const settingsLimit = Math.max(0, settings.scrollHeight - settings.clientHeight);
+      drag = {
+        identifier,
+        x: clientX,
+        y: clientY,
+        detailTop: Math.min(limit, Math.max(0, detail.scrollTop)),
+        settingsTop: Math.min(settingsLimit, Math.max(0, settings.scrollTop)),
+        limit,
+        settingsLimit,
+      };
     },
     { passive: true },
   );
-  detail.addEventListener('touchend', reset, { passive: true });
-  detail.addEventListener('touchcancel', reset, { passive: true });
+  detail.addEventListener('touchend', end, { passive: true });
+  detail.addEventListener('touchcancel', end, { passive: true });
   detail.addEventListener(
     'touchmove',
     (event) => {
-      const current = event.touches[0];
+      const point = event.touches[0];
       if (
-        !previous ||
+        !drag ||
         !isOpen() ||
         event.touches.length !== 1 ||
-        current.identifier !== previous.identifier
+        point.identifier !== drag.identifier
       ) {
-        reset();
+        end();
         return;
       }
-      const delta = previous.clientY - current.clientY;
-      const horizontal = previous.clientX - current.clientX;
-      previous = point(current);
+      const delta = drag.y - point.clientY;
+      const horizontal = drag.x - point.clientX;
+      drag.x = point.clientX;
+      drag.y = point.clientY;
       if (Math.abs(delta) <= Math.abs(horizontal)) return;
 
-      // Take vertical movement from the first move. Once WebKit latches a
-      // native pan to the inner scroll view it can stop delivering touchmoves.
+      // Take vertical movement before WebKit locks native pan to one scroller.
+      // Measure at touch-down and paint once per frame for the whole gesture.
       if (event.cancelable) event.preventDefault();
-      const limit = Math.max(0, detail.scrollHeight - detail.clientHeight);
-      const from = Math.min(limit, Math.max(0, detail.scrollTop));
-      const to = Math.min(limit, Math.max(0, from + delta));
-      detail.scrollTop = to;
-      const remaining = delta - (to - from);
-      if (remaining) settings.scrollTop += remaining;
+      const next = Math.min(drag.limit, Math.max(0, drag.detailTop + delta));
+      const remaining = delta - (next - drag.detailTop);
+      const outer = Math.min(drag.settingsLimit, Math.max(0, drag.settingsTop + remaining));
+      drag.detailDirty ||= next !== drag.detailTop;
+      drag.settingsDirty ||= outer !== drag.settingsTop;
+      drag.detailTop = next;
+      drag.settingsTop = outer;
+      if (!frame && (drag.detailDirty || drag.settingsDirty)) frame = requestAnimationFrame(paint);
     },
     { passive: false },
   );

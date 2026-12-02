@@ -1,5 +1,6 @@
 // Real-hand cache/worker lifecycle and a separately labelled settlement layout.
 // Dedicated disposable DevTools project only: starts a six-seat practice session.
+import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -231,7 +232,7 @@ try {
       'Controlled display from the built showdown presenter; live game unchanged, not a gameplay-frequency test',
     geometry,
   };
-  await mini.pageScrollTo(Math.max(0, showdown.top - 220));
+  await scrollPage(mini, Math.max(0, showdown.top - 220));
   await pause(200);
   await mini.screenshot({ path: path.join(output, 'joined-showdown.png') });
   assert.deepEqual(report.exceptions, []);

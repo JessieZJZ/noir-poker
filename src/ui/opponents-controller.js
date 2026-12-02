@@ -73,10 +73,13 @@ export function createOpponentsController({ getGame, getCount, getSettings, onSa
       );
     preparePortraits(panel);
   }
-  function positionDetail() {
+  function updateProfileLayout() {
     const comparison = document.querySelector('#profile-comparison');
     document.querySelector('.profile-scroll-note').hidden =
       !comparison || comparison.scrollWidth <= comparison.clientWidth + 1;
+    positionDetail();
+  }
+  function positionDetail() {
     if (!compact.matches || !detailOpen || !dialog.open) return;
     const region = stage.getBoundingClientRect();
     const viewport = body.getBoundingClientRect();
@@ -234,8 +237,8 @@ export function createOpponentsController({ getGame, getCount, getSettings, onSa
       cards.querySelector(`[data-profile-preview="${selected}"]`)?.focus({ preventScroll: true });
   });
   body.addEventListener('scroll', positionDetail, { passive: true });
-  document.addEventListener('noir:locale-changed', positionDetail);
-  const resizeObserver = new ResizeObserver(positionDetail);
+  document.addEventListener('noir:locale-changed', updateProfileLayout);
+  const resizeObserver = new ResizeObserver(updateProfileLayout);
   resizeObserver.observe(body);
   resizeObserver.observe(stage);
   resizeObserver.observe(document.querySelector('#profile-comparison'));

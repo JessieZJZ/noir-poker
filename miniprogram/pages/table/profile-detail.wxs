@@ -15,13 +15,22 @@ function place(geometry, scrollTop) {
   );
 }
 function sync(value, previous, owner, instance) {
-  instance.getState().geometry = value;
+  var state = instance.getState();
+  state.geometry = value;
+  if (state.offset) instance.setStyle({ transform: 'none' });
+  state.offset = 0;
 }
 function scroll(event, owner) {
   var panel = owner.selectComponent('#profile-detail');
-  var geometry = panel && panel.getState().geometry;
-  if (geometry && typeof geometry.gridOffset === 'number')
-    panel.setStyle({ top: place(geometry, event.detail.scrollTop) + 'px' });
+  var state = panel && panel.getState();
+  var geometry = state && state.geometry;
+  if (geometry && typeof geometry.gridOffset === 'number') {
+    var offset = place(geometry, event.detail.scrollTop) - geometry.top;
+    if (state.offset !== offset) {
+      state.offset = offset;
+      panel.setStyle({ transform: 'translateY(' + offset + 'px)' });
+    }
+  }
   owner.callMethod('settingsScrolled', { detail: { scrollTop: event.detail.scrollTop } });
 }
 
@@ -65,12 +74,15 @@ function move(event, owner) {
   var settings = drag.settings;
   var next = Math.max(0, Math.min(profile.max, profile.top + delta));
   var remainder = delta - (next - profile.top);
-  profile.top = next;
-  settings.top = Math.max(0, Math.min(settings.max, settings.top + remainder));
-  owner.callMethod('scrollProfileAndSettings', {
-    profileScrollTop: profile.top,
-    settingsScrollTop: settings.top,
-  });
+  var outer = Math.max(0, Math.min(settings.max, settings.top + remainder));
+  if (next !== profile.top || outer !== settings.top) {
+    profile.top = next;
+    settings.top = outer;
+    owner.callMethod('scrollProfileAndSettings', {
+      profileScrollTop: next,
+      settingsScrollTop: outer,
+    });
+  }
   return false;
 }
 function end(event) {

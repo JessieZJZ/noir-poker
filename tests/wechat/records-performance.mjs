@@ -1,5 +1,6 @@
 // Runs against existing local practice records. It neither clears storage nor
 // replaces gameplay with fixtures; only view updates are instrumented.
+import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -70,7 +71,7 @@ async function rect(selector) {
 async function revealHand({ sessionId, id }) {
   const session = await page.$(`.records-session[data-id="${sessionId}"]`);
   assert.ok(session, sessionId);
-  await mini.pageScrollTo(Math.max(0, (await session.offset()).top - 120));
+  await scrollPage(mini, Math.max(0, (await session.offset()).top - 120));
   await page.waitFor(`.hand-item[data-id="${id}"]`);
   // Let the observer's refill settle so the tap reaches the final row.
   await page.waitFor(1500);
@@ -194,7 +195,7 @@ try {
     'compact heading and review spacing, unchanged table geometry, narrow return button',
   );
   await mini.screenshot({ path: path.join(output, 'history-top.png') });
-  await mini.pageScrollTo(Math.max(0, dock.top - 350));
+  await scrollPage(mini, Math.max(0, dock.top - 350));
   await page.waitFor(200);
   await mini.screenshot({ path: path.join(output, 'history-review.png') });
   report.stage = 'complete-style-names';

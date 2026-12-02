@@ -370,3 +370,10 @@ html.native-ios .game-surface {
   border-color: #6ee7c5;
   background: #1d3c36;
 }
+
+@media (min-width: 1101px), (min-width: 901px) and (orientation: landscape) {
+  .game-surface .action-panel:not(.settled-actions):not(.folded-actions) > .bet-controls,
+  .game-surface .action-panel:not(.settled-actions):not(.folded-actions) > .action-buttons {
+    align-self: flex-end;
+  }
+}

@@ -102,3 +102,23 @@ test('sticky header covers the table and native safe area with an opaque backgro
   expect(header.capHeight).toBe(47);
   expect(header.top).toBe(47);
 });
+
+test('wide action buttons share a baseline with the all-in shortcut', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => !!window.qa);
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => window.qa.heroTurn(5));
+    const [presets, actions] = await Promise.all([
+      page.locator('.bet-presets button').last().boundingBox(),
+      page.locator('.action-buttons button').first().boundingBox(),
+    ]);
+    expect(actions.x).toBeGreaterThanOrEqual(presets.x + presets.width);
+    expect(Math.abs(actions.y + actions.height - presets.y - presets.height)).toBeLessThanOrEqual(
+      1,
+    );
+  }
+});

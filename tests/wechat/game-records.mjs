@@ -1,4 +1,5 @@
 // Real DevTools page navigation and engine play; no test fixture enters the app bundle.
+import { scrollPage, tableScrollOffset } from './table-scroll.mjs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -51,26 +52,16 @@ const waitElement = (selector) =>
     () => page.$(selector),
     (element) => !!element,
   );
-const viewport = () =>
-  mini.evaluate(
-    () =>
-      new Promise((resolve) =>
-        wx
-          .createSelectorQuery()
-          .selectViewport()
-          .scrollOffset((offset) => resolve(offset))
-          .exec(),
-      ),
-  );
 // The table fits phone screens, so the page often has nothing to scroll.
 // Returns -1 when it cannot scroll; otherwise waits for the page's own record.
 const scrollTo = async (top) => {
-  const { scrollHeight } = await viewport();
-  if (top && scrollHeight <= (await mini.systemInfo()).windowHeight + 1) return -1;
-  await mini.pageScrollTo(top);
+  const scroll = await page.$('#table-scroll');
+  const content = await page.$('.table-content');
+  if (top && (await content.size()).height <= (await scroll.size()).height + 1) return -1;
+  await scrollPage(mini, top);
   return wait(
     `Actual page scroll ${top}`,
-    () => mini.evaluate(() => getCurrentPages().at(-1)._homeScroll || 0),
+    () => tableScrollOffset(page),
     (actual) => (top ? actual > 0 : actual <= 1),
     10000,
   );
@@ -756,7 +747,7 @@ try {
   // Read, without scrolling: the page itself must return to the top.
   await wait(
     'Page back at the top after restart',
-    async () => (await viewport()).scrollTop,
+    () => tableScrollOffset(page),
     (top) => top <= 1,
     10000,
   );

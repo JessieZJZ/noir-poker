@@ -61,7 +61,7 @@ test('a settings scroll moves the open introduction and still reaches the page',
   );
   scroll({ detail: { scrollTop: 700 } }, owner);
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(styles), [{ top: '100px' }]);
+  assert.deepEqual(plain(styles), [{ transform: 'translateY(100px)' }]);
   assert.deepEqual(plain(calls), [['settingsScrolled', { detail: { scrollTop: 700 } }]]);
   // Closed, or opened before its place was measured: only the page hears it.
   open = false;
@@ -69,7 +69,7 @@ test('a settings scroll moves the open introduction and still reaches the page',
   open = true;
   sync({ top: 0, height: 400 }, null, owner, panel);
   scroll({ detail: { scrollTop: 30 } }, owner);
-  assert.equal(styles.length, 1);
+  assert.equal(styles.length, 2);
   assert.equal(calls.length, 3);
 });
 

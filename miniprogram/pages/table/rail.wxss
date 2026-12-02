@@ -4,7 +4,7 @@
   padding-right: 8px;
   overflow: visible;
 }
-.screen.home-locked {
+.screen:not(.live-screen).home-locked {
   position: fixed;
   left: 0;
   right: 0;

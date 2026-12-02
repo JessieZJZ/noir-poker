@@ -127,30 +127,27 @@
 .action-dock.tutorial-short-dock .raise-track {
   display: none;
 }
-.screen.tutorial-side {
+/* The table sizes the row. The coach stretches into it without making it taller. */
+.table-content.tutorial-side {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   grid-auto-rows: max-content;
   column-gap: 12px;
   align-items: start;
-  align-content: start;
 }
-.screen.tutorial-side > .nav,
-.screen.tutorial-side > .activity-panel,
-.screen.tutorial-side > .compliance-footer {
+.tutorial-side > .activity-panel,
+.tutorial-side > .compliance-footer {
   grid-column: 1 / -1;
 }
-.screen.tutorial-side > .table-panel {
+.tutorial-side > .table-panel {
   grid-column: 1;
 }
-.screen.tutorial-side > .tutorial-coach {
+.tutorial-side > .tutorial-coach {
   grid-column: 2;
+  align-self: stretch;
+  contain: size;
   height: auto;
   margin: 8px 0 0;
-}
-.tutorial-side .tutorial-message {
-  flex: none;
-  height: auto;
 }
 .tutorial-side .tutorial-options {
   grid-template-columns: minmax(0, 1fr);
@@ -298,18 +295,17 @@
   color: #06231c;
 }
 
-/* The live table's zero-height page-container takes Back (the tutorial exit,
-   or 再按一次退出), but WeChat stops the page itself from scrolling while it
-   is shown. The table scrolls inside its own box instead, one window high;
-   the sticky header sticks within it. */
-.screen.tutorial-scroll {
-  box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+/* The fixed-height shell keeps the navigation outside the native scroll view.
+   Only the table content can move when the user flings or hits a scroll edge. */
+.screen.live-screen {
+  overflow: hidden;
 }
-/* Inside the padded scroll box the header's sticky offset starts below the
-   safe-area padding already, so it sticks at 0 there. */
-.screen.tutorial-scroll .nav {
-  top: 0 !important;
+.live-screen .nav {
+  position: relative;
+}
+.live-table-scroll {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  width: 100%;
 }

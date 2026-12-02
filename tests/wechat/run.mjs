@@ -1,3 +1,4 @@
+import { scrollPage, tableScrollOffset } from './table-scroll.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -121,12 +122,12 @@ try {
     // Native page scrolling and the Page's onPageScroll event are asynchronous.
     // Finish any overlay restoration before opening the next modal at the top.
     await page.waitFor(250);
-    await mini.pageScrollTo(0);
+    await scrollPage(mini, 0);
     await wait(
       async (data) =>
         !data.homeLocked &&
         Math.abs((await (await page.$('.screen')).offset()).top) <= 1 &&
-        (await mini.evaluate(() => getCurrentPages().at(-1)._homeScroll || 0)) === 0,
+        Math.abs(await tableScrollOffset(page)) <= 1,
       5000,
     );
   };
@@ -608,7 +609,7 @@ try {
     ) {
       const stage = await page.$('.showdown-stage');
       const data = await page.data();
-      await mini.pageScrollTo(Math.max(0, (await stage.offset()).top - data.topInset - 36));
+      await scrollPage(mini, Math.max(0, (await stage.offset()).top - data.topInset - 36));
       await capture('showdown', ['.showdown-stage', '.showdown-player', '.winning-cards']);
       assert.equal(
         (await page.data()).showdown.length,
@@ -1033,7 +1034,7 @@ try {
   assert.equal((await page.data()).homeLocked, true);
   assert.equal(await (await page.$('.screen')).style('position'), 'fixed');
   const lockedTableTop = (await (await page.$('.game-shell')).offset()).top;
-  await mini.pageScrollTo(200);
+  await scrollPage(mini, 200);
   assert.equal((await (await page.$('.game-shell')).offset()).top, lockedTableTop);
   assert.equal(await (await page.$('.sheet-scroll')).attribute('scroll-y'), 'true');
   report.potScrollLock = { fixedHome: true, innerScroll: true };
@@ -1204,7 +1205,8 @@ try {
   await invoke('closeReview');
   const practice = await page.$('.practice-panel');
   const activityViewport = await page.data();
-  await mini.pageScrollTo(
+  await scrollPage(
+    mini,
     Math.max(0, (await practice.offset()).top - activityViewport.topInset - 36),
   );
   await capture('session-activity', [
@@ -1214,7 +1216,7 @@ try {
     '.practice-reset',
   ]);
   for (let attempt = 0; attempt < 3; attempt++) {
-    await mini.pageScrollTo(100000);
+    await scrollPage(mini, 100000);
     await page.waitFor(250);
     const data = await page.data();
     const top = await page.$('.top-chrome'),

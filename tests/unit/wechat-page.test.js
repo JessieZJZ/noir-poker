@@ -715,7 +715,7 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
     'Each unique local effect is preloaded once on entry',
   );
   assert.ok(audios.every((audio) => audio.volume === 1));
-  page.onPageScroll({ scrollTop: 240 });
+  const beforeOverlay = scrolls.length;
   for (const [open, close] of [
     ['openSettings', 'closeSettings'],
     ['openGuide', 'closeGuide'],
@@ -724,11 +724,10 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
   ]) {
     page[open]();
     assert.equal(page.data.homeLocked, true);
-    assert.equal(page.data.homeOffset, -240);
-    page.onPageScroll({ scrollTop: 0 });
+    assert.equal(page.data.tableScrollTarget, '');
     page[close]();
     assert.equal(page.data.homeLocked, false);
-    assert.equal(scrolls.at(-1), 240);
+    assert.equal(scrolls.length, beforeOverlay);
   }
   page.openSettings();
   page.viewProfile({ currentTarget: { dataset: { id: 'rook' } } });
@@ -3342,21 +3341,24 @@ test('WeChat displays complete styles without a long-press overlay or handler', 
   }
 });
 
-test('WeChat confirming a restart unlocks the table at the top of the page', (t) => {
+test('WeChat confirming a restart scrolls the table to its first row every time', (t) => {
   const { page, scrolls } = setup(t);
-  page._homeScroll = 600;
+  const initialCalls = scrolls.length;
+  const initialTarget = page.data.tableScrollTarget;
   page.resetPractice();
   assert.equal(page.data.homeLocked, true);
-  assert.equal(page.data.homeOffset, -600);
   page.confirmReset();
   assert.equal(page.data.resetOpen, false);
   assert.equal(page.data.homeLocked, false);
-  assert.equal(scrolls.at(-1), 0);
-  // Cancelling keeps the place the player was reading.
-  page._homeScroll = 600;
+  const afterReset = page.data.tableScrollTarget;
+  assert.notEqual(afterReset, initialTarget);
   page.resetPractice();
   page.closeReset();
-  assert.equal(scrolls.at(-1), 600);
+  assert.equal(page.data.tableScrollTarget, afterReset, 'Cancel keeps the current position');
+  page.resetPractice();
+  page.confirmReset();
+  assert.notEqual(page.data.tableScrollTarget, afterReset, 'A second reset issues a new command');
+  assert.equal(scrolls.length, initialCalls, 'The surrounding page never scrolls');
 });
 
 test('WeChat hand rankings shortcut resets the guide anchor on normal open and can jump again', (t) => {
@@ -3743,11 +3745,8 @@ test('WeChat Back on the live table asks for a second press before leaving', (t)
   // The guard scrolls the table inside its own box, since the container
   // stops the page itself from scrolling.
   assert.equal(page.data.exitGuard, true);
-  assert.equal(page.data.containedScroll, true);
-  assert.match(
-    template,
-    /\(tutorialActive \|\| containedScroll\) && !historyReadOnly \? 'tutorial-scroll'/,
-  );
+  assert.match(template, /class="nav [^"]*"[\s\S]+?<scroll-view\s+id="table-scroll"/);
+  assert.match(template, /bounces="\{\{false\}\}"/);
   page.pageBack();
   assert.deepEqual(copy(toasts.at(-1)), { title: '再按一次退出', icon: 'none', duration: 2000 });
   // For two seconds Back is not intercepted, so a second press leaves.
@@ -3863,4 +3862,32 @@ test('WeChat selects continuous profile scrolling on iPhone, including the DevTo
     page.updateWindow();
     assert.equal(page.data.chainProfileScroll, expected);
   }
+});
+
+test('WeChat settings drag keeps only the newest offsets while the previous render is pending', (t) => {
+  const { page } = setup(t);
+  page.openSettings();
+  page.viewProfile({ currentTarget: { dataset: { id: 'rook' } } });
+  const setData = page.setData.bind(page);
+  const acknowledgements = [];
+  const patches = [];
+  page.setData = (patch, done) => {
+    patches.push(copy(patch));
+    setData(patch);
+    if (done) acknowledgements.push(done);
+  };
+  page.scrollProfileAndSettings({ profileScrollTop: 25, settingsScrollTop: 0 });
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 0 });
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 20 });
+  assert.deepEqual(patches, [{ profileScrollTop: 25 }]);
+  acknowledgements.shift()();
+  assert.deepEqual(patches, [
+    { profileScrollTop: 25 },
+    { profileScrollTop: 50, settingsScrollTop: 20 },
+  ]);
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 35 });
+  page.closeProfile();
+  acknowledgements.shift()();
+  assert.equal(page.data.settingsScrollTop, 20);
+  assert.equal(page.data.profileScrollTop, 0);
 });

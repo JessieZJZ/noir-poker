@@ -154,12 +154,13 @@
   }
 }
 
-@media (min-width: 901px) and (min-height: 601px) and (orientation: landscape) {
+@media (min-width: 1101px) and (min-height: 601px),
+  (min-width: 901px) and (min-height: 601px) and (orientation: landscape) {
   .action-dock:not(.compact-actions) {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-template-rows: 28px 1fr;
-    align-items: center;
+    align-items: end;
     column-gap: 16px;
     height: 152px;
     flex-basis: 152px;

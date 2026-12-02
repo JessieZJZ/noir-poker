@@ -40,7 +40,7 @@ const TUTORIAL_SLIDER_HEIGHT = 27;
 function tutorialCoach(width, height, view) {
   const none = { side: false, height: 0, width: 0, dockSaving: 0 };
   if (!view.tutorialPlaying) return none;
-  if (width >= 901 && height >= 601 && width > height)
+  if (width >= 1101 || (width >= 901 && width > height))
     return { ...none, side: true, width: TUTORIAL_SIDE_WIDTH };
   const short = height <= 700;
   return {
@@ -55,7 +55,11 @@ function viewportChrome(width, height) {
   const tablet = width >= 601 && height >= 601;
   const navHeight = tablet ? 76 : 48;
   const tableHeaderHeight = tablet ? 66 : 50;
-  const liveDockHeight = tablet ? (width > height ? 152 : 208) : 154;
+  const liveDockHeight = tablet
+    ? width >= 1101 || (width >= 901 && width > height)
+      ? 152
+      : 208
+    : 154;
   return {
     navHeight,
     tableHeaderHeight,
@@ -169,7 +173,7 @@ module.exports = {
     // Back closes the page-container; dropping this for one update shows it
     // again for the next Back.
     guardArmed: true,
-    containedScroll: false,
+    tableScrollTarget: '',
     tutorialCoachHeight: 0,
     tutorialSide: false,
     tutorialShortDock: false,
@@ -406,7 +410,7 @@ module.exports = {
     }
   },
   joinTable() {
-    if (this.call('join')) wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    if (this.call('join')) this.scrollTableToTop();
   },
   onShow() {
     const returningFromRecords = Boolean(this._browsingRecords);
@@ -546,7 +550,12 @@ module.exports = {
     return patch;
   },
   onPageScroll(event) {
-    if (!this.data.homeLocked) this._homeScroll = event.scrollTop;
+    if (this.data.historyReadOnly && !this.data.homeLocked) this._homeScroll = event.scrollTop;
+  },
+  scrollTableToTop() {
+    const target =
+      this.data.tableScrollTarget === 'table-start-a' ? 'table-start-b' : 'table-start-a';
+    this.setData({ tableScrollTarget: target });
   },
   setOverlay(patch, onReady) {
     this._audioUnlocked = true;
@@ -560,7 +569,7 @@ module.exports = {
       'potOpen',
       'resetOpen',
     ].some((key) => next[key]);
-    const unlocking = this.data.homeLocked && !homeLocked;
+    const unlocking = this.data.historyReadOnly && this.data.homeLocked && !homeLocked;
     this.setData(
       { ...patch, homeLocked, layerGuard: homeLocked, homeOffset: -(this._homeScroll || 0) },
       () => {
@@ -1192,6 +1201,7 @@ module.exports = {
     );
   },
   closeSettings() {
+    this._pendingProfileOffsets = null;
     this.closeSelect();
     this.setOverlay({ settingsOpen: false, detailProfile: null, selection: null });
   },
@@ -1409,7 +1419,20 @@ module.exports = {
     };
   },
   scrollProfileAndSettings(offsets) {
-    if (this.data.settingsOpen && this.data.detailProfile) this.setData(offsets);
+    if (!this.data.settingsOpen || !this.data.detailProfile) return;
+    if (this._profileScrollInFlight) {
+      this._pendingProfileOffsets = offsets;
+      return;
+    }
+    const patch = presentationPatch(this.data, offsets);
+    if (!Object.keys(patch).length) return;
+    this._profileScrollInFlight = true;
+    this.setData(patch, () => {
+      this._profileScrollInFlight = false;
+      const pending = this._pendingProfileOffsets;
+      this._pendingProfileOffsets = null;
+      if (pending) this.scrollProfileAndSettings(pending);
+    });
   },
   settingsScrolled(event) {
     this._settingsScroll = event.detail.scrollTop;
@@ -1420,6 +1443,7 @@ module.exports = {
   },
   closeProfile() {
     this._profileEpoch = (this._profileEpoch || 0) + 1;
+    this._pendingProfileOffsets = null;
     this.setData({ detailProfile: null, detailBounds: null, profileScrollTop: 0 });
   },
   copyResearchSource(event) {
@@ -1516,10 +1540,9 @@ module.exports = {
   },
   returnToGame() {
     if (this.data.historyReadOnly) return navigation.returnToGame();
-    this._homeScroll = 0;
     while (this.closeTopLayer()) {}
     this.call('exitTutorial');
-    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    this.scrollTableToTop();
   },
   openRecords() {
     this.closeResourceMenu();
@@ -1541,7 +1564,7 @@ module.exports = {
   async openTutorial() {
     this.closeResourceMenu();
     try {
-      if (await this.call('startTutorial')) wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+      if (await this.call('startTutorial')) this.scrollTableToTop();
     } catch {
       wx.showToast?.({ title: '新手引导加载失败，请重试', icon: 'none' });
     }
@@ -1557,8 +1580,7 @@ module.exports = {
   armExitGuard() {
     if (this._readOnlyAttempt || this.data.historyReadOnly) return;
     clearTimeout(this._exitTimer);
-    if (!this.data.exitGuard || !this.data.containedScroll)
-      this.setData({ exitGuard: true, containedScroll: true });
+    if (!this.data.exitGuard) this.setData({ exitGuard: true });
   },
   // Mirrors the container's show in back-guard.wxml.
   backGuardShown(data = this.data) {
@@ -1642,11 +1664,11 @@ module.exports = {
   },
   tutorialPrimary() {
     this.call('tutorialPrimary');
-    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    this.scrollTableToTop();
   },
   tutorialSecondary() {
     this.call('tutorialSecondary');
-    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    this.scrollTableToTop();
   },
   openGuide() {
     this.showGuide();
@@ -1809,9 +1831,8 @@ module.exports = {
     this._finishRequested = false;
     this.setData({ finishing: false });
     this.call('reset');
-    // The new game starts from the top: unlocking restores this position.
-    this._homeScroll = 0;
     this.closeReset();
     this.closeSettings();
+    this.scrollTableToTop();
   },
 };

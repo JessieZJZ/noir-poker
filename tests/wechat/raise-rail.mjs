@@ -1,3 +1,4 @@
+import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -67,7 +68,7 @@ try {
   };
   await invoke('preset', { currentTarget: { dataset: { preset: 'min' } } });
   await waitForRaise(page, before.minRaise);
-  await mini.pageScrollTo(0);
+  await scrollPage(mini, 0);
   const track = await page.$('#raise-track'),
     hit = await page.$('#raise-hit'),
     thumb = await page.$('#raise-thumb');

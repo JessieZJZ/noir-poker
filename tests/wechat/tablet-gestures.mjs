@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { tableScrollOffset } from './table-scroll.mjs';
 
 const require = createRequire(path.resolve('.artifacts/wechat-tools/package.json'));
 const output = path.resolve(process.argv[3] || '.artifacts/wechat-tablet-gestures');
@@ -59,12 +60,32 @@ async function tutorialLayout(windowWidth, waitingForSeat) {
   );
   assert.ok(coach.left >= panel.left + panel.width && coach.left >= dock.left + dock.width);
   assert.ok(Math.abs(coach.top - panel.top) <= 1);
+  assert.ok(Math.abs(coach.height - panel.height) <= 1, 'The coach fills its table row');
   assert.ok(coach.left + coach.width <= windowWidth);
   assert.equal(await (await table.$('.tutorial-coach')).style('position'), 'relative');
   const activity = await frame('.activity-panel');
   assert.ok(activity.top >= panel.top + panel.height, 'The activity starts below the full table');
   assert.equal(await (await table.$('.tutorial-coach')).style('grid-column-start'), '2');
-  report.lesson = { coach, panel, dock };
+  const [presets, actions] = await Promise.all(['.presets', '.action-buttons'].map(frame));
+  assert.ok(Math.abs(presets.top + presets.height - actions.top - actions.height) <= 1);
+  const nav = await frame('.nav');
+  const scroll = await table.$('#table-scroll');
+  for (const y of [10000, 0, 10000, 0]) {
+    await scroll.scrollTo(0, y);
+    await wait(async () =>
+      y ? (await tableScrollOffset(table)) > 0 : Math.abs(await tableScrollOffset(table)) <= 1,
+    );
+    assert.equal((await frame('.nav')).top, nav.top, 'The header stays outside the scroll view');
+  }
+  await scroll.scrollTo(0, 10000);
+  const offset = await wait(
+    async () => (await tableScrollOffset(table)) > 0 && tableScrollOffset(table),
+  );
+  const scrolled = await frame('.tutorial-coach');
+  assert.ok(Math.abs(scrolled.top - (coach.top - offset)) <= 1, 'The coach moves with the table');
+  await scroll.scrollTo(0, 0);
+  await wait(async () => Math.abs(await tableScrollOffset(table)) <= 1);
+  report.lesson = { coach, panel, dock, presets, actions, nav, scrollDistance: offset };
   await mini.screenshot({ path: path.join(output, 'lesson.png') });
   await back(table, '.screen');
   await wait(async () => !(await table.data('tutorialActive')));
@@ -74,6 +95,9 @@ async function profileScroll() {
   await tap(table, '.settings-button');
   const settings = await wait(() => table.$('#settings-scroll'));
   const card = await wait(() => table.$('[data-id="owen"].profile-card'));
+  const [count, blinds] = await Promise.all(['#select-count', '#small-blind-button'].map(frame));
+  assert.ok(blinds.top - (count.top + count.height) >= 6, 'The settings controls have a gap');
+  report.settingsGap = blinds.top - count.top - count.height;
   const grid = await frame('.profile-grid');
   await settings.scrollTo(0, grid.top - 185);
   await table.waitFor(350);
@@ -101,6 +125,30 @@ async function profileScroll() {
   }
   await mini.screenshot({ path: path.join(output, 'settings.png') });
 }
+async function liveScroll() {
+  if (await table.data('waitingForSeat')) await tap(table, '#join-table-button');
+  await wait(() => table.$('.activity-panel'));
+  const view = await table.$('#table-scroll');
+  const initial = await frame('.nav');
+  for (let repeat = 0; repeat < 2; repeat++) {
+    await view.scrollTo(0, 10000);
+    const bottom = await wait(async () => {
+      const offset = await tableScrollOffset(table);
+      return offset > 60 && offset;
+    });
+    assert.equal((await frame('.nav')).top, initial.top);
+    assert.equal((await frame('#table-scroll')).top, initial.top + initial.height);
+    await tap(table, '.settings-button');
+    await wait(() => table.$('.settings-modal'));
+    await tap(table, '.settings-modal .modal-header .close');
+    await wait(async () => !(await table.data('settingsOpen')));
+    assert.ok(Math.abs((await tableScrollOffset(table)) - bottom) <= 1);
+    await tap(table, '.nav .brand');
+    await wait(async () => Math.abs(await tableScrollOffset(table)) <= 1);
+    assert.equal((await frame('.nav')).top, initial.top);
+    report.liveScroll = { navTop: initial.top, travel: bottom, repeated: repeat + 1 };
+  }
+}
 async function landscapeBack(waitingForSeat) {
   await back(table, '#settings-scroll');
   await wait(async () => !(await table.data('detailProfile')));
@@ -123,7 +171,7 @@ async function landscapeBack(waitingForSeat) {
 }
 try {
   assert.equal(table.path, 'pages/table/table');
-  const { windowWidth, windowHeight, waitingForSeat, chainProfileScroll } = await table.data();
+  const { windowWidth, windowHeight, chainProfileScroll } = await table.data();
   const phone = process.argv.includes('--iphone');
   assert.ok(chainProfileScroll, 'The runtime selected scroll handoff on this device');
   assert.ok(
@@ -132,13 +180,14 @@ try {
       : windowWidth > windowHeight && windowHeight >= 600,
   );
   report.viewport = [windowWidth, windowHeight];
-  if (!phone) await tutorialLayout(windowWidth, waitingForSeat);
+  await liveScroll();
+  if (!phone) await tutorialLayout(windowWidth, false);
   await profileScroll();
   if (phone) {
     await tap(table, '#profile-detail .close');
     await tap(table, '.settings-modal .modal-header .close');
     await wait(async () => !(await table.data('settingsOpen')));
-  } else await landscapeBack(waitingForSeat);
+  } else await landscapeBack(false);
   report.status = 'passed';
 } finally {
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));

@@ -1,4 +1,5 @@
 // Observe real DevTools audio contexts and the actual shared controller.
+import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -298,7 +299,8 @@ try {
     'The restart control appears once practice starts',
   );
   assert.equal((await reset.text()).trim(), '重新开局');
-  await mini.pageScrollTo(
+  await scrollPage(
+    mini,
     Math.max(0, (await reset.offset()).top - (await page.data()).topInset - 100),
   );
   const resetSize = await reset.size(),
