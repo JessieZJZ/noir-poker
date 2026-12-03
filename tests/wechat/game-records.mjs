@@ -1,4 +1,5 @@
 // Real DevTools page navigation and engine play; no test fixture enters the app bundle.
+import { scrollPage, tableScrollOffset } from './table-scroll.mjs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -51,26 +52,19 @@ const waitElement = (selector) =>
     () => page.$(selector),
     (element) => !!element,
   );
-const viewport = () =>
-  mini.evaluate(
-    () =>
-      new Promise((resolve) =>
-        wx
-          .createSelectorQuery()
-          .selectViewport()
-          .scrollOffset((offset) => resolve(offset))
-          .exec(),
-      ),
-  );
-// The table fits phone screens, so the page often has nothing to scroll.
-// Returns -1 when it cannot scroll; otherwise waits for the page's own record.
+// A compact view may have no scroll range. Read live and archive offsets
+// from their own scroll surfaces so tests never confuse the two.
 const scrollTo = async (top) => {
-  const { scrollHeight } = await viewport();
-  if (top && scrollHeight <= (await mini.systemInfo()).windowHeight + 1) return -1;
-  await mini.pageScrollTo(top);
+  const live = page.path === 'pages/table/table';
+  const surface = await page.$(live ? '.table-content' : '.screen');
+  const height = live
+    ? (await (await page.$('#table-scroll')).size()).height
+    : await page.data('windowHeight');
+  if (top && (await surface.size()).height <= height + 1) return -1;
+  await scrollPage(mini, top);
   return wait(
     `Actual page scroll ${top}`,
-    () => mini.evaluate(() => getCurrentPages().at(-1)._homeScroll || 0),
+    async () => (live ? tableScrollOffset(page) : -(await surface.offset()).top),
     (actual) => (top ? actual > 0 : actual <= 1),
     10000,
   );
@@ -443,7 +437,9 @@ try {
     liveShellHeight,
     'Live settlement and historical review share the same compact dock',
   );
-  assert.equal((await (await waitElement('.action-dock')).size()).height, 64);
+  const { windowWidth, windowHeight } = await page.data();
+  const compactHeight = windowWidth >= 601 && windowHeight >= 601 ? 76 : 64;
+  assert.equal((await (await waitElement('.action-dock')).size()).height, compactHeight);
   await scrollTo(0);
   await tap('.retry-button');
   await wait(
@@ -483,14 +479,9 @@ try {
   await page.waitFor(150);
   assert.ok(await page.$('#resource-guide'));
   assert.ok(await page.$('#resource-records'));
-  report.menuLayers = {
-    nav: Number(await (await waitElement('.nav')).style('z-index')),
-    dismiss: Number(await (await waitElement('.resource-dismiss')).style('z-index')),
-  };
-  assert.ok(
-    report.menuLayers.nav > report.menuLayers.dismiss,
-    'The whole menu stacking context clears the dismiss mask',
-  );
+  await waitElement('.resource-popover > .resource-dismiss');
+  await waitElement('.resource-popover > .resource-menu');
+  assert.equal(await page.$('.screen .resource-menu'), null);
   await capture('02-resources-menu');
   await tap('#resource-records');
   await waitRoute('pages/records/records');
@@ -593,7 +584,6 @@ try {
   assert.equal((await page.$$('.history-nav-title')).length, 0);
   assert.equal((await page.$$('.history-replay-tag')).length, 0);
   assert.equal((await page.$$('#history-back')).length, 0);
-  // No return button: the saved hand relies on the native Back button or gesture.
   assert.equal((await page.$$('#history-return-game')).length, 0);
   assert.ok(await page.$('.activity-panel'));
   await capture('04-historical-settlement');
@@ -639,6 +629,11 @@ try {
     name: 'separate-historical-page-readonly-review-does-not-mutate-live-or-archive',
   });
   await mini.evaluate(() => getCurrentPages().at(-1).closeReview());
+  await wait(
+    'Historical review sheet unmounted',
+    () => page.$('.review-sheet'),
+    (sheet) => !sheet,
+  );
   await mini.navigateBack();
   await waitRoute('pages/records/records');
   await assertStack('pages/table/table', 'pages/records/records');
@@ -651,23 +646,47 @@ try {
     await mini.navigateBack();
     await waitRoute('pages/records/records');
   }
-  // Records rely on the native Back button or gesture.
   assert.equal(await page.$('#records-back'), null);
-  await mini.navigateBack();
+  const rememberPages = () =>
+    mini.evaluate(() => {
+      getApp().__brandReturnPages = getCurrentPages().slice();
+      return true;
+    });
+  const assertUnloaded = async (secondaryPages) =>
+    assert.equal(
+      await mini.evaluate((count) => {
+        const before = getApp().__brandReturnPages;
+        delete getApp().__brandReturnPages;
+        return (
+          before.length === count + 1 &&
+          getCurrentPages()[0] === before[0] &&
+          before.slice(1).every((old) => old._destroyed)
+        );
+      }, secondaryPages),
+      true,
+    );
+  await rememberPages();
+  await tap('.records-nav .tool-brand');
   await waitRoute('pages/table/table');
   await assertStack('pages/table/table');
+  await assertUnloaded(1);
   await tap('#resource-menu-button');
   await tap('#resource-records');
   await waitRoute('pages/records/records');
   await tap(`.hand-item[data-id="${archived.id}"]`);
   await waitRoute('pages/history/history');
-  // Native Back unwinds the saved hand, then the list, to the live table.
-  await mini.navigateBack();
-  await waitRoute('pages/records/records');
-  await mini.navigateBack();
+  await wait(
+    'Historical header ready',
+    () => page.data(),
+    (view) => view.tableReady,
+  );
+  await rememberPages();
+  await tap('.nav .brand');
   await waitRoute('pages/table/table');
   await assertStack('pages/table/table');
-  report.checks.push({ name: 'native-back-and-return-game-preserve-a-bounded-page-stack' });
+  await assertUnloaded(2);
+  assert.deepEqual(await readLive(), liveBeforeReview);
+  report.checks.push({ name: 'brand-unloads-secondary-pages-and-retains-the-live-table' });
   await mini.evaluate(() => getApp().noirController.nextHand());
   const beforeLeave = await readLive();
   assert.equal(beforeLeave.hand, 3);
@@ -699,7 +718,7 @@ try {
     hand: resumed.hand,
     bankrolls,
   });
-  await waitHero();
+  report.stage = 'unfinished-records-disabled-gate';
   await tap('#resource-menu-button');
   await tap('#resource-records');
   await waitRoute('pages/records/records');
@@ -709,7 +728,6 @@ try {
   assert.equal((await mini.currentPage()).path, 'pages/records/records');
   await assertStack('pages/table/table', 'pages/records/records');
   await capture('07-full-width-unfinished-records');
-  // Records rely on the native Back button or gesture.
   assert.equal(await page.$('#records-back'), null);
   await mini.navigateBack();
   await waitRoute('pages/table/table');
@@ -734,7 +752,7 @@ try {
   // Read, without scrolling: the page itself must return to the top.
   await wait(
     'Page back at the top after restart',
-    async () => (await viewport()).scrollTop,
+    () => tableScrollOffset(page),
     (top) => top <= 1,
     10000,
   );

@@ -26,6 +26,7 @@ const signed = (value, loss = false) => {
   return (amount < 0 || (amount === 0 && loss) ? '-' : '+') + compactChips(Math.abs(amount));
 };
 Page({
+  ...navigation.landscapeBackEvents,
   data: {
     sessions: [],
     cardArt: {},
@@ -56,7 +57,11 @@ Page({
     watchWindow(this);
     this.refreshRecords();
   },
+  returnToGame() {
+    navigation.returnToGame();
+  },
   onResize(event) {
+    this.cancelEdgeBack();
     this.updateWindow(event);
     // Rotating changes wrapped row heights and the observer's screen margin.
     // Keep expansion and pagination, but remeasure the visible lists.
@@ -74,7 +79,7 @@ Page({
     this.setData({
       pageOrientation: pageOrientation(wx, info, getApp()),
       topInset: info.statusBarHeight || 24,
-      bottomInset: Math.max(0, info.windowHeight - (info.safeArea?.bottom || info.windowHeight)),
+      bottomInset: info.bottomInset,
     });
   },
   refreshRecords(force = false) {
@@ -269,11 +274,13 @@ Page({
       });
   },
   onHide() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._hidden = true;
     clearTimeout(this._recordsTimer);
   },
   onUnload() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._destroyed = true;
     clearTimeout(this._recordsTimer);

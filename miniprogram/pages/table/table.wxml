@@ -12,5 +12,11 @@
   <text class="launch-wordmark">NOIR POKER</text>
   <view class="launch-progress" />
 </view>
-<include src="./table-surface.wxml" />
+<view
+  capture-bind:touchstart="edgeBackStart"
+  capture-bind:touchend="edgeBackEnd"
+  capture-bind:touchcancel="cancelEdgeBack"
+>
+  <include src="./table-surface.wxml" />
+</view>
 <include src="./back-guard.wxml" />

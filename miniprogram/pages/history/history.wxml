@@ -7,5 +7,11 @@
 <wxs module="rail" src="../table/raise-rail.wxs" />
 <wxs module="profileDetail" src="../table/profile-detail.wxs" />
 
-<include src="../table/table-surface.wxml" />
+<view
+  capture-bind:touchstart="edgeBackStart"
+  capture-bind:touchend="edgeBackEnd"
+  capture-bind:touchcancel="cancelEdgeBack"
+>
+  <include src="../table/table-surface.wxml" />
+</view>
 <include src="../table/back-guard.wxml" />

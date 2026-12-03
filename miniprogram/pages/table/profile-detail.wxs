@@ -15,13 +15,77 @@ function place(geometry, scrollTop) {
   );
 }
 function sync(value, previous, owner, instance) {
-  instance.getState().geometry = value;
+  var state = instance.getState();
+  state.geometry = value;
+  if (state.offset) instance.setStyle({ transform: 'none' });
+  state.offset = 0;
 }
 function scroll(event, owner) {
   var panel = owner.selectComponent('#profile-detail');
-  var geometry = panel && panel.getState().geometry;
-  if (geometry && typeof geometry.gridOffset === 'number')
-    panel.setStyle({ top: place(geometry, event.detail.scrollTop) + 'px' });
+  var state = panel && panel.getState();
+  var geometry = state && state.geometry;
+  if (geometry && typeof geometry.gridOffset === 'number') {
+    var offset = place(geometry, event.detail.scrollTop) - geometry.top;
+    if (state.offset !== offset) {
+      state.offset = offset;
+      panel.setStyle({ transform: 'translateY(' + offset + 'px)' });
+    }
+  }
   owner.callMethod('settingsScrolled', { detail: { scrollTop: event.detail.scrollTop } });
 }
-module.exports = { place: place, sync: sync, scroll: scroll };
+
+// Read actual offsets at touch-down, including any scrolling done outside the
+// detail. During the drag neither native scroll view has to release its finger.
+function range(owner, viewportId, contentId) {
+  var viewport = owner.selectComponent(viewportId).getBoundingClientRect();
+  var content = owner.selectComponent(contentId).getBoundingClientRect();
+  var max = Math.max(0, content.height - viewport.height);
+  return { top: Math.max(0, Math.min(max, viewport.top - content.top)), max: max };
+}
+function start(event, owner) {
+  var state = event.instance.getState();
+  state.drag = null;
+  if (!event.currentTarget.dataset.chain || event.touches.length !== 1) return;
+  var point = event.touches[0];
+  state.drag = {
+    id: point.identifier,
+    x: point.clientX,
+    y: point.clientY,
+    profile: range(owner, '#profile-scroll', '#profile-content'),
+    settings: range(owner, '#settings-scroll', '#settings-content'),
+  };
+  // A native scroll can change the position without changing the bound value.
+  // Rebase it so the first move can also return to a previously written offset.
+  owner.callMethod('scrollProfileAndSettings', {
+    profileScrollTop: state.drag.profile.top,
+    settingsScrollTop: state.drag.settings.top,
+  });
+}
+function move(event, owner) {
+  var drag = event.instance.getState().drag;
+  var point = event.touches[0];
+  if (!drag || event.touches.length !== 1 || point.identifier !== drag.id) return;
+  var delta = drag.y - point.clientY;
+  var dx = drag.x - point.clientX;
+  drag.x = point.clientX;
+  drag.y = point.clientY;
+  if (Math.abs(delta) <= Math.abs(dx)) return;
+  var profile = drag.profile;
+  var settings = drag.settings;
+  var next = Math.max(0, Math.min(profile.max, profile.top + delta));
+  var remainder = delta - (next - profile.top);
+  var outer = Math.max(0, Math.min(settings.max, settings.top + remainder));
+  if (next !== profile.top || outer !== settings.top) {
+    profile.top = next;
+    settings.top = outer;
+    owner.callMethod('scrollProfileAndSettings', {
+      profileScrollTop: next,
+      settingsScrollTop: outer,
+    });
+  }
+  return false;
+}
+function end(event) {
+  event.instance.getState().drag = null;
+}
+module.exports = { place: place, sync: sync, scroll: scroll, start: start, move: move, end: end };

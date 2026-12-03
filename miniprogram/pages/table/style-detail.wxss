@@ -61,3 +61,8 @@
 .profile-stage.detail-open > .profile-grid {
   visibility: hidden;
 }
+
+/* A touch drag that starts here drives both scroll views through either edge. */
+.chained-profile-content {
+  touch-action: none;
+}

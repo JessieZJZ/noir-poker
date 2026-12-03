@@ -12,6 +12,7 @@ const {
 const { completeBoardForPractice, rankText } = require('../../shared/engine/poker.js');
 const navigation = require('../../record-navigation.js');
 const {
+  deviceInfo,
   pageOrientation,
   windowInfo,
   watchWindow,
@@ -32,13 +33,14 @@ const {
 // A second Back within this window leaves the mini program.
 const EXIT_CONFIRM_MS = 2000;
 const RESOURCE_LABELS = ['对局记录', '新手引导', '玩法指南', '胜率计算器'];
+const RESOURCE_MENU_WIDTH = 140;
 const TUTORIAL_SIDE_WIDTH = 312;
 // Scripted hands lock the slider, so short phones give its row to the table.
 const TUTORIAL_SLIDER_HEIGHT = 27;
 function tutorialCoach(width, height, view) {
   const none = { side: false, height: 0, width: 0, dockSaving: 0 };
   if (!view.tutorialPlaying) return none;
-  if (width >= 901 && height >= 601 && width > height)
+  if (width >= 1101 || (width >= 901 && width > height))
     return { ...none, side: true, width: TUTORIAL_SIDE_WIDTH };
   const short = height <= 700;
   return {
@@ -53,7 +55,11 @@ function viewportChrome(width, height) {
   const tablet = width >= 601 && height >= 601;
   const navHeight = tablet ? 76 : 48;
   const tableHeaderHeight = tablet ? 66 : 50;
-  const liveDockHeight = tablet ? (width > height ? 152 : 208) : 154;
+  const liveDockHeight = tablet
+    ? width >= 1101 || (width >= 901 && width > height)
+      ? 152
+      : 208
+    : 154;
   return {
     navHeight,
     tableHeaderHeight,
@@ -71,6 +77,7 @@ const PROFILE_AXES = [
 ];
 
 module.exports = {
+  ...navigation.landscapeBackEvents,
   data: {
     tableReady: false,
     topInset: 24,
@@ -86,6 +93,8 @@ module.exports = {
     compactNav: false,
     ...viewportChrome(390, 800),
     resourceMenuOpen: false,
+    resourceMenuLeft: 0,
+    resourceMenuTop: 0,
     resourceLabel: RESOURCE_LABELS[0],
     resourcePreviousLabel: RESOURCE_LABELS.at(-1),
     resourceRolling: false,
@@ -143,6 +152,7 @@ module.exports = {
     detailProfile: null,
     selectedProfile: 'balanced',
     settingsScrollTop: 0,
+    profileScrollTop: 0,
     smallBlindEditing: false,
     smallBlindDraft: '',
     comparisonOpen: false,
@@ -163,7 +173,7 @@ module.exports = {
     // Back closes the page-container; dropping this for one update shows it
     // again for the next Back.
     guardArmed: true,
-    containedScroll: false,
+    tableScrollTarget: '',
     tutorialCoachHeight: 0,
     tutorialSide: false,
     tutorialShortDock: false,
@@ -186,7 +196,23 @@ module.exports = {
       } catch {}
     this._audio = [];
     if (!this._readOnlyAttempt) this.preloadSounds();
-    this._controller = createWechatController({
+    // The preview toolbar can recreate just the Page on iPad rotation.
+    // Delay attachment only when there is a suspended controller to reclaim.
+    if (!this._readOnlyAttempt) {
+      const app = getApp();
+      const pending = app.noirPreviewRotation;
+      if (pending) {
+        delete app.noirPreviewRotation;
+        clearTimeout(pending.expiry);
+        this._rotationCandidate = pending;
+        this._rotationTimer = setTimeout(() => this.finishTableLoad(), 1500);
+        return;
+      }
+    }
+    this.attachTable();
+  },
+  tablePresentation() {
+    return {
       // The worker is its own subpackage. Until it has downloaded, a review
       // runs the same analysis on the page thread.
       createReviewWorker:
@@ -368,15 +394,7 @@ module.exports = {
             this.cardMotionPatch(peekId, 'peekArriving'),
           );
       },
-      readOnlyAttempt: this._readOnlyAttempt || null,
-      readOnlySessionNumber: this._readOnlySessionNumber || null,
-      snapshots: this._readOnlyAttempt ? undefined : createSnapshotFiles() || undefined,
-      recordsBudget: WECHAT_RECORDS_BUDGET,
       toast: (title) => wx.showToast?.({ title, icon: 'none', duration: 3000 }),
-      storage: {
-        getItem: (key) => wx.getStorageSync(key) || null,
-        setItem: (key, value) => wx.setStorageSync(key, value),
-      },
       sound: (name) => this.playSound(name),
       wager: (id) => this.flyChips(id),
       publishAttention: (turnPhase) => {
@@ -386,21 +404,65 @@ module.exports = {
         if (!this._hidden && !this._destroyed && this.data.settings.vibration)
           wx.vibrateShort?.({ type: 'light', fail: () => {} });
       },
-    });
+    };
+  },
+  attachTable(retained) {
+    const handlers = this.tablePresentation();
+    const presentation = retained?.presentation || {};
+    presentation.handlers = handlers;
+    this._controllerPresentation = presentation;
+    this._controller =
+      retained?.controller ||
+      createWechatController({
+        ...Object.fromEntries(
+          Object.entries(handlers).map(([name, handler]) => [
+            name,
+            handler && ((...args) => presentation.handlers?.[name](...args)),
+          ]),
+        ),
+        storage: {
+          getItem: (key) => wx.getStorageSync(key) || null,
+          setItem: (key, value) => wx.setStorageSync(key, value),
+        },
+        readOnlyAttempt: this._readOnlyAttempt || null,
+        readOnlySessionNumber: this._readOnlySessionNumber || null,
+        snapshots: this._readOnlyAttempt ? undefined : createSnapshotFiles() || undefined,
+        recordsBudget: WECHAT_RECORDS_BUDGET,
+      });
     if (!this._readOnlyAttempt) {
       if (typeof getApp === 'function') {
         const app = getApp();
         app.noirController = this._controller;
         app.noirStopSounds = () => this.stopSounds();
       }
-      this._controller.start();
+      if (retained) {
+        this._controller.show();
+        if (retained.settings) {
+          const { scrollTop, profile } = retained.settings;
+          this.setOverlay({ settingsOpen: true, settingsScrollTop: scrollTop }, () => {
+            if (profile) this.viewProfile({ currentTarget: { dataset: { id: profile } } });
+            else this.measureProfiles();
+          });
+        }
+      } else this._controller.start();
     } else {
       this._controller.show();
       this._initialHistoryShown = true;
     }
   },
+  finishTableLoad(event) {
+    const pending = this._rotationCandidate;
+    if (!pending) return;
+    clearTimeout(this._rotationTimer);
+    this._rotationCandidate = null;
+    const { windowWidth, windowHeight } = event?.detail?.size || {};
+    const rotated =
+      windowWidth > 0 && windowHeight > 0 && windowWidth > windowHeight !== pending.landscape;
+    if (!rotated) pending.controller.destroy();
+    this.attachTable(rotated ? pending : undefined);
+  },
   joinTable() {
-    if (this.call('join')) wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    if (this.call('join')) this.scrollTableToTop();
   },
   onShow() {
     const returningFromRecords = Boolean(this._browsingRecords);
@@ -433,9 +495,11 @@ module.exports = {
       this.call('review', (reviewData) => this.updateReview(reviewData));
   },
   onHide() {
+    this.cancelEdgeBack();
     const browsingRecords = Boolean(this._browsingRecords);
     stopWindowWatch(this);
     this._hidden = true;
+    this.closeResourceMenu();
     clearTimeout(this._exitTimer);
     this.cancelRaise();
     clearTimeout(this._resourceTimer);
@@ -469,6 +533,7 @@ module.exports = {
     }
   },
   onUnload() {
+    this.cancelEdgeBack();
     stopWindowWatch(this);
     this._destroyed = true;
     clearTimeout(this._exitTimer);
@@ -481,11 +546,67 @@ module.exports = {
     }
     this._motionEpoch = (this._motionEpoch || 0) + 1;
     this.cancelCardMotion();
-    this._controller?.destroy();
+    this.releaseTable();
     this.stopSounds();
   },
+  releaseTable() {
+    clearTimeout(this._rotationTimer);
+    const app = getApp();
+    let pending = this._rotationCandidate;
+    this._rotationCandidate = null;
+    if (
+      !pending &&
+      this._controller &&
+      this.data.pageOrientation === 'auto' &&
+      !this._readOnlyAttempt &&
+      deviceInfo(wx, wx.getSystemInfoSync?.())?.platform === 'devtools'
+    ) {
+      const { windowWidth, windowHeight, settingsOpen, detailProfile, selectedProfile } = this.data;
+      this._controllerPresentation.handlers = null;
+      this._controller.hide();
+      pending = {
+        controller: this._controller,
+        presentation: this._controllerPresentation,
+        // The tool can deliver a resize to the old page just before unloading it.
+        landscape:
+          this._previousPreviewOrientation?.expires >= Date.now()
+            ? this._previousPreviewOrientation.landscape
+            : windowWidth > windowHeight,
+        settings: settingsOpen
+          ? {
+              scrollTop: this._settingsScroll || 0,
+              profile: detailProfile ? selectedProfile : null,
+            }
+          : null,
+      };
+    }
+    if (!pending) {
+      this._controller?.destroy();
+      return;
+    }
+    clearTimeout(app.noirPreviewRotation?.expiry);
+    app.noirPreviewRotation?.controller.destroy();
+    app.noirPreviewRotation = pending;
+    pending.expiry = setTimeout(() => {
+      if (app.noirPreviewRotation !== pending) return;
+      delete app.noirPreviewRotation;
+      pending.controller.destroy();
+    }, 5000);
+  },
   onResize(event) {
-    if (!this.updateWindow(event) || !this.data.settingsOpen) return;
+    this.cancelEdgeBack();
+    const wasLandscape = this.data.windowWidth > this.data.windowHeight;
+    const resized = this.updateWindow(event);
+    if (
+      this._controller &&
+      resized &&
+      wasLandscape !== this.data.windowWidth > this.data.windowHeight
+    )
+      this._previousPreviewOrientation = { landscape: wasLandscape, expires: Date.now() + 1000 };
+    if (this._tableReady && event?.rendered && this._rotationCandidate) this.finishTableLoad(event);
+    if (!resized) return;
+    this.closeResourceMenu();
+    if (!this.data.settingsOpen) return;
     // The style choices moved: measure them after the new layout and keep an
     // open introduction over them.
     this._profileGeometry = null;
@@ -498,6 +619,7 @@ module.exports = {
     );
   },
   onReady() {
+    this._tableReady = true;
     watchWindow(this);
   },
   setPresentationData(patch, callback) {
@@ -534,7 +656,12 @@ module.exports = {
     return patch;
   },
   onPageScroll(event) {
-    if (!this.data.homeLocked) this._homeScroll = event.scrollTop;
+    if (this.data.historyReadOnly && !this.data.homeLocked) this._homeScroll = event.scrollTop;
+  },
+  scrollTableToTop() {
+    const target =
+      this.data.tableScrollTarget === 'table-start-a' ? 'table-start-b' : 'table-start-a';
+    this.setData({ tableScrollTarget: target });
   },
   setOverlay(patch, onReady) {
     this._audioUnlocked = true;
@@ -548,7 +675,7 @@ module.exports = {
       'potOpen',
       'resetOpen',
     ].some((key) => next[key]);
-    const unlocking = this.data.homeLocked && !homeLocked;
+    const unlocking = this.data.historyReadOnly && this.data.homeLocked && !homeLocked;
     this.setData(
       { ...patch, homeLocked, layerGuard: homeLocked, homeOffset: -(this._homeScroll || 0) },
       () => {
@@ -566,17 +693,22 @@ module.exports = {
       measured.windowWidth > 0 &&
       measured.windowHeight >
         viewportChrome(measured.windowWidth, measured.windowHeight).chromeHeight;
-    if (valid && (!app.noirViewport || app.noirViewport.windowWidth !== measured.windowWidth))
+    if (
+      valid &&
+      (!app.noirViewport ||
+        app.noirViewport.windowWidth !== measured.windowWidth ||
+        (!this.data.smallBlindEditing &&
+          event?.rendered &&
+          app.noirViewport.windowHeight !== measured.windowHeight) ||
+        app.noirViewport.bottomInset !== measured.bottomInset)
+    )
       app.noirViewport = {
         ...measured,
         safeArea: measured.safeArea ? { ...measured.safeArea } : undefined,
       };
     const info = app.noirViewport || measured;
     const topInset = info.statusBarHeight || 24;
-    const bottomInset = Math.max(
-      0,
-      info.windowHeight - (info.safeArea?.bottom || info.windowHeight),
-    );
+    const bottomInset = info.bottomInset;
     // Custom navigation still keeps WeChat's native top-right menu capsule.
     // Leave a conservative capsule-sized space if an older runtime cannot measure it.
     let navRightInset = 104;
@@ -605,9 +737,15 @@ module.exports = {
     }
     // The table budget stays identical through fold, settlement and retry.
     const chrome = viewportChrome(info.windowWidth, info.windowHeight);
+    const device = deviceInfo(wx, measured);
+    const orientation = pageOrientation(wx, measured, app, device);
     const viewport = {
       ...chrome,
-      pageOrientation: pageOrientation(wx, measured, app),
+      pageOrientation: orientation,
+      chainProfileScroll:
+        orientation === 'auto' ||
+        device.platform === 'ios' ||
+        /iphone|ipod/i.test(device.model || ''),
       topInset,
       bottomInset,
       windowHeight: info.windowHeight,
@@ -1169,9 +1307,12 @@ module.exports = {
     this._profileGeometry = null;
     this.call('clearStakesError');
     this.setData({ smallBlindEditing: false, smallBlindDraft: '' });
-    this.setOverlay({ settingsOpen: true, settingsScrollTop: 0 }, () => this.measureProfiles());
+    this.setOverlay({ settingsOpen: true, settingsScrollTop: 0, profileScrollTop: 0 }, () =>
+      this.measureProfiles(),
+    );
   },
   closeSettings() {
+    this._pendingProfileOffsets = null;
     this.closeSelect();
     this.setOverlay({ settingsOpen: false, detailProfile: null, selection: null });
   },
@@ -1388,16 +1529,33 @@ module.exports = {
       viewHeight,
     };
   },
+  scrollProfileAndSettings(offsets) {
+    if (!this.data.settingsOpen || !this.data.detailProfile) return;
+    if (this._profileScrollInFlight) {
+      this._pendingProfileOffsets = offsets;
+      return;
+    }
+    const patch = presentationPatch(this.data, offsets);
+    if (!Object.keys(patch).length) return;
+    this._profileScrollInFlight = true;
+    this.setData(patch, () => {
+      this._profileScrollInFlight = false;
+      const pending = this._pendingProfileOffsets;
+      this._pendingProfileOffsets = null;
+      if (pending) this.scrollProfileAndSettings(pending);
+    });
+  },
   settingsScrolled(event) {
     this._settingsScroll = event.detail.scrollTop;
-    this.closeSelect();
+    if (this.data.selection) this.closeSelect();
   },
   toggleComparison() {
     this.setData({ comparisonOpen: !this.data.comparisonOpen });
   },
   closeProfile() {
     this._profileEpoch = (this._profileEpoch || 0) + 1;
-    this.setData({ detailProfile: null, detailBounds: null });
+    this._pendingProfileOffsets = null;
+    this.setData({ detailProfile: null, detailBounds: null, profileScrollTop: 0 });
   },
   copyResearchSource(event) {
     const url = event.currentTarget.dataset.url;
@@ -1464,12 +1622,38 @@ module.exports = {
     query.exec();
   },
   toggleResourceMenu() {
+    if (this.data.resourceMenuOpen || this._resourceMenuRequest) return this.closeResourceMenu();
     this._audioUnlocked = true;
     clearTimeout(this._resourceMotionTimer);
-    this.setData({ resourceMenuOpen: !this.data.resourceMenuOpen, resourceRolling: false });
+    if (this.data.resourceRolling) this.setData({ resourceRolling: false });
+    const request = (this._resourceMenuRequest = {});
+    // The menu and its dismiss target share a layer outside the scrolling table.
+    wx.createSelectorQuery()
+      .select('#resource-menu-button')
+      .boundingClientRect((rect) => {
+        if (this._resourceMenuRequest !== request) return;
+        this._resourceMenuRequest = null;
+        if (!rect || this._hidden || this._destroyed) return;
+        this.setData({
+          resourceMenuOpen: true,
+          resourceMenuLeft: Math.max(
+            8,
+            Math.min(rect.left, this.data.windowWidth - RESOURCE_MENU_WIDTH - 8),
+          ),
+          resourceMenuTop: rect.bottom + 2,
+        });
+      })
+      .exec();
   },
   closeResourceMenu() {
-    this.setData({ resourceMenuOpen: false });
+    this._resourceMenuRequest = null;
+    if (this.data.resourceMenuOpen) this.setData({ resourceMenuOpen: false });
+  },
+  returnToGame() {
+    if (this.data.historyReadOnly) return navigation.returnToGame();
+    while (this.closeTopLayer()) {}
+    this.call('exitTutorial');
+    this.scrollTableToTop();
   },
   openRecords() {
     this.closeResourceMenu();
@@ -1491,7 +1675,7 @@ module.exports = {
   async openTutorial() {
     this.closeResourceMenu();
     try {
-      if (await this.call('startTutorial')) wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+      if (await this.call('startTutorial')) this.scrollTableToTop();
     } catch {
       wx.showToast?.({ title: '新手引导加载失败，请重试', icon: 'none' });
     }
@@ -1507,8 +1691,7 @@ module.exports = {
   armExitGuard() {
     if (this._readOnlyAttempt || this.data.historyReadOnly) return;
     clearTimeout(this._exitTimer);
-    if (!this.data.exitGuard || !this.data.containedScroll)
-      this.setData({ exitGuard: true, containedScroll: true });
+    if (!this.data.exitGuard) this.setData({ exitGuard: true });
   },
   // Mirrors the container's show in back-guard.wxml.
   backGuardShown(data = this.data) {
@@ -1518,19 +1701,33 @@ module.exports = {
   // Android Back and the browser Back do on the Web. With no layer open the
   // tutorial closes; otherwise the first press asks for a second one within
   // EXIT_CONFIRM_MS before the mini program may leave.
+  backWithinPage() {
+    if (this.closeTopLayer()) return true;
+    if (!this.data.tutorialActive) return false;
+    this.tutorialBack();
+    return true;
+  },
   pageBack() {
     // The container also fires beforeleave when the page itself turns its
     // show off: the re-arm below, a layer closed by its own button, the
     // tutorial ending or the exit prompt. Those are not a Back.
     if (this._rearmingGuard || !this.backGuardShown()) return;
-    // One Back, one step: a closed layer leaves the tutorial running.
-    if (this.closeTopLayer()) {
+    this.cancelEdgeBack();
+    if (Date.now() < this._edgeHandledUntil) {
+      this._edgeHandledUntil = 0;
       this.rearmBackGuard();
       return;
     }
-    if (this.data.tutorialActive) {
-      this.tutorialBack();
+    // One Back, one step: a closed layer leaves the tutorial running.
+    if (this.backWithinPage()) {
       this.rearmBackGuard();
+      return;
+    }
+    this.backFromTable();
+  },
+  backFromTable() {
+    if (!this.data.exitGuard) {
+      wx.exitMiniProgram?.({});
       return;
     }
     wx.showToast?.({ title: '再按一次退出', icon: 'none', duration: EXIT_CONFIRM_MS });
@@ -1578,11 +1775,11 @@ module.exports = {
   },
   tutorialPrimary() {
     this.call('tutorialPrimary');
-    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    this.scrollTableToTop();
   },
   tutorialSecondary() {
     this.call('tutorialSecondary');
-    wx.pageScrollTo?.({ scrollTop: 0, duration: 0 });
+    this.scrollTableToTop();
   },
   openGuide() {
     this.showGuide();
@@ -1745,9 +1942,8 @@ module.exports = {
     this._finishRequested = false;
     this.setData({ finishing: false });
     this.call('reset');
-    // The new game starts from the top: unlocking restores this position.
-    this._homeScroll = 0;
     this.closeReset();
     this.closeSettings();
+    this.scrollTableToTop();
   },
 };

@@ -61,7 +61,7 @@ test('a settings scroll moves the open introduction and still reaches the page',
   );
   scroll({ detail: { scrollTop: 700 } }, owner);
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(styles), [{ top: '100px' }]);
+  assert.deepEqual(plain(styles), [{ transform: 'translateY(100px)' }]);
   assert.deepEqual(plain(calls), [['settingsScrolled', { detail: { scrollTop: 700 } }]]);
   // Closed, or opened before its place was measured: only the page hears it.
   open = false;
@@ -69,6 +69,49 @@ test('a settings scroll moves the open introduction and still reaches the page',
   open = true;
   sync({ top: 0, height: 400 }, null, owner, panel);
   scroll({ detail: { scrollTop: 30 } }, owner);
-  assert.equal(styles.length, 1);
+  assert.equal(styles.length, 2);
   assert.equal(calls.length, 3);
+});
+
+test('one touch drag consumes only the remaining detail distance and transfers the rest at either edge', () => {
+  const { start, move, end } = load();
+  const rects = {
+    '#settings-scroll': { top: 100, height: 500 },
+    '#settings-content': { top: -200, height: 1000 },
+    '#profile-scroll': { top: 150, height: 200 },
+    '#profile-content': { top: 120, height: 310 },
+  };
+  const calls = [];
+  const state = {};
+  const owner = {
+    selectComponent: (id) => ({ getBoundingClientRect: () => rects[id] }),
+    callMethod: (name, offsets) => {
+      assert.equal(name, 'scrollProfileAndSettings');
+      calls.push([offsets.profileScrollTop, offsets.settingsScrollTop]);
+    },
+  };
+  const event = (x, y) => ({
+    instance: { getState: () => state },
+    currentTarget: { dataset: { chain: true } },
+    touches: [{ identifier: 2, clientX: x, clientY: y }],
+  });
+  start(event(200, 240), owner);
+  for (const [x, y] of [
+    [200, 205],
+    [200, 140],
+    [200, 120],
+    [200, 260],
+    [280, 262],
+  ]) {
+    move(event(x, y), owner);
+  }
+  end(event(280, 262));
+  move(event(280, 80), owner);
+  assert.deepEqual(calls, [
+    [30, 300],
+    [65, 300],
+    [110, 320],
+    [110, 340],
+    [0, 310],
+  ]);
 });

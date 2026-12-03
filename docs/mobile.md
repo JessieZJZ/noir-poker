@@ -116,7 +116,7 @@ NOIR_NATIVE_SCENARIOS=real-background-cancels-pending-action,every-player-count-
 
 汇总多次运行时，逐项核对通过记录、安装包源码指纹与资源摘要，并保留每次原始报告及失败证据。
 
-`.github/workflows/mobile-build.yml` 在 GitHub PR、main 更新及手动运行时构建 Android debug APK、未签名 AAB 和 iOS 模拟器 `.app`，产物在 Actions 的 Artifacts 下载。CI 的未签名 AAB 用于验证发行编译，模拟器 `.app` 用于开发验证；两者都不能直接上架。CI 不保存商店签名凭据。
+`.github/workflows/mobile-build.yml` 在 GitHub PR、main 更新及手动运行时构建 Android debug APK、未签名 AAB 和 iOS 模拟器 `.app`，产物在 Actions 的 Artifacts 下载。CI 的未签名 AAB 用于验证发行编译，模拟器 `.app` 用于开发验证；两者都不能直接上架。CI 不保存商店签名凭据。 iOS 模拟器任务按 npm 锁定的 Capacitor 版本预取 Capacitor 和 Cordova 两个二进制包，使用本次任务专用的下载链接避免缓存过期的 GitHub 重定向，再由 SwiftPM 校验。
 
 独立的 `quality` 任务检查格式、语言资源、全部单元测试及生产构建。牌桌几何、桌面浏览器交互和移动浏览器交互并行执行。两种浏览器交互套件各用 Playwright `--shard=1/2`、`--shard=2/2` 分配完整用例，每片的测试步骤保留 30 分钟时限和所有断言，任务总时限 40 分钟。牌桌几何与两种浏览器交互任务运行在与锁定的 `@playwright/test` 同版本的官方镜像 `mcr.microsoft.com/playwright:v<版本>-noble` 中，镜像自带浏览器及其系统依赖，不再从 apt 镜像下载约 126 MB 软件包（此前镜像变慢曾让安装耗尽整个任务时限）；升级 Playwright 时须同步镜像标签，`tests/unit/browser-ci-shards.test.js` 会核对两者一致。`browser-ui (desktop)` 和 `browser-ui (mobile)` 分别要求各自的两片全部成功。单元回归用实际的 `--list` 清单逐项核对，所有任务合计覆盖完整的 `npm run test:e2e`。失败轨迹与验收截图保存在 `table-geometry-results`、`browser-ui-results-desktop-1`、`browser-ui-results-desktop-2`、`browser-ui-results-mobile-1` 和 `browser-ui-results-mobile-2`。
 

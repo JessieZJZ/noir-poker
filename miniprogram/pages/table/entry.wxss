@@ -2,10 +2,6 @@
   left: 0;
   gap: 10px;
 }
-.nav-actions .resource-menu {
-  left: 0;
-  right: auto;
-}
 .nav-actions .settings-button {
   display: flex;
   gap: 7px;
@@ -36,9 +32,11 @@
 .nav.practice-home-nav {
   width: 100%;
   max-width: 414px;
-  align-self: center;
   padding-right: 8px;
   padding-left: 8px;
+}
+.nav.practice-home-nav {
+  align-self: center;
 }
 .practice-home-nav .brand,
 .practice-home-nav .brand-sub {
@@ -55,6 +53,8 @@
   --home-muted: #a1b7b5;
   --home-surface: #132127;
   --home-border: #304548;
+  margin-left: auto;
+  margin-right: auto;
   padding-top: 14px;
   padding-bottom: 18px;
   color: var(--home-ink);

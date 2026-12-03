@@ -57,6 +57,22 @@ try {
   await wait('Intro', (view) => view.tutorial?.stage === 'intro');
   assert.equal((await page.$$('.tutorial-step')).length, 5);
   await capture('intro');
+  await tap('.tutorial-sheet .tool-brand');
+  await wait('Brand returns from intro', (view) => view.tutorial === null && view.waitingForSeat);
+  await tap('#home-tutorial-button');
+  await wait('Reopened intro', (view) => view.tutorial?.stage === 'intro');
+  await tap('.tutorial-sheet-actions .primary');
+  await wait(
+    'First practice table',
+    (view) => view.tutorialPlaying && view.heroCards[0]?.rank === '10',
+  );
+  await tap('.nav .brand');
+  await wait(
+    'Brand returns from practice',
+    (view) => view.tutorial === null && view.waitingForSeat,
+  );
+  await tap('#home-tutorial-button');
+  await wait('Reopened intro', (view) => view.tutorial?.stage === 'intro');
   await tap('.tutorial-sheet-actions .primary');
   await wait('Coach', (view) => view.tutorialPlaying && view.heroCards[0]?.rank === '10');
   await capture('lesson-read-step');
@@ -66,7 +82,10 @@ try {
     box('.game-shell'),
   ]);
   report.layout = { coach, dock, shell };
-  assert.ok(dock.top >= coach.top + coach.height - 1, 'The dock stays below the coach');
+  if ((await data()).tutorialSide) {
+    assert.ok(coach.left >= shell.left + shell.width, 'The coach occupies its own column');
+    assert.ok(dock.left + dock.width <= coach.left, 'Every action stays beside the coach');
+  } else assert.ok(dock.top >= coach.top + coach.height - 1, 'The dock stays below the coach');
   assert.ok(dock.top + dock.height <= shell.top + shell.height + 1, 'The dock stays in the shell');
 
   let shotTurn = false;
@@ -109,7 +128,7 @@ try {
   assert.equal(done.done, true);
   assert.equal(done.heroWinner, true);
   await capture('lesson-summary');
-  await tap('.tutorial-sheet .close');
+  await tap('.tutorial-sheet .tool-brand');
   await wait('Live table', (view) => view.tutorial === null && !view.tutorialPlaying);
   assert.equal(
     await mini.evaluate(() => {

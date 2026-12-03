@@ -68,6 +68,7 @@ const template = [
   'table-surface.wxml',
   'table-templates.wxml',
   'practice-home.wxml',
+  'tutorial-coach.wxml',
 ]
   .map((name) =>
     readFileSync(new URL('../../miniprogram/pages/table/' + name, import.meta.url), 'utf8'),
@@ -273,7 +274,7 @@ function setup(
   };
   vm.runInNewContext(
     readFileSync(new URL('../../miniprogram/record-navigation.js', import.meta.url), 'utf8'),
-    { module: navigationModule, wx: context.wx, getCurrentPages: () => stack },
+    { ...context, module: navigationModule },
   );
   vm.runInContext(pageSource, context);
   definition = context.module.exports;
@@ -302,7 +303,9 @@ function setup(
       job.fn();
     }
   }
-  t.after(() => page.onUnload());
+  t.after(() => {
+    if (!page._destroyed) page.onUnload();
+  });
   function flush() {
     for (let count = 0; jobs.size; count++) {
       assert.ok(count < 300, 'platform jobs must be bounded');
@@ -443,7 +446,7 @@ test('WeChat publishes the practice home atomically after the launch artwork', (
   // "你" and the badge are siblings, so the badge can keep Web's gap.
   assert.match(
     template,
-    /<text>你<\/text\s*><text wx:if="\{\{!waitingForSeat\}\}" class="position">/,
+    /<text>你<\/text\s*><text\s+wx:if="\{\{!waitingForSeat\}\}"\s+class="position"\s*>/,
   );
 });
 
@@ -714,7 +717,8 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
     'Each unique local effect is preloaded once on entry',
   );
   assert.ok(audios.every((audio) => audio.volume === 1));
-  page.onPageScroll({ scrollTop: 240 });
+  const beforeOverlay = scrolls.length;
+  const beforeTarget = page.data.tableScrollTarget;
   for (const [open, close] of [
     ['openSettings', 'closeSettings'],
     ['openGuide', 'closeGuide'],
@@ -723,11 +727,10 @@ test('secondary pages lock the home scroll and source titles navigate to a separ
   ]) {
     page[open]();
     assert.equal(page.data.homeLocked, true);
-    assert.equal(page.data.homeOffset, -240);
-    page.onPageScroll({ scrollTop: 0 });
+    assert.equal(page.data.tableScrollTarget, beforeTarget);
     page[close]();
     assert.equal(page.data.homeLocked, false);
-    assert.equal(scrolls.at(-1), 240);
+    assert.equal(scrolls.length, beforeOverlay);
   }
   page.openSettings();
   page.viewProfile({ currentTarget: { dataset: { id: 'rook' } } });
@@ -829,6 +832,57 @@ test('WeChat rendered resize events override a stale window API through records 
   assert.equal(page.data.liveDockHeight, 208);
   assert.equal(page.data.settingsOpen, true);
   assert.equal(JSON.stringify(page._controller.getGame()), before);
+});
+
+test('DevTools preview rotation reattaches the live deal to a rebuilt tablet page', (t) => {
+  const { page, app, wx, definition, stack } = setup(t, {
+    info: {
+      screenWidth: 1080,
+      screenHeight: 810,
+      windowWidth: 1080,
+      windowHeight: 810,
+      safeArea: { top: 20, bottom: 810 },
+      statusBarHeight: 20,
+    },
+  });
+  wx.getDeviceInfo = () => ({ platform: 'devtools', model: 'iPad 7' });
+  page.openSettings();
+  const controller = page._controller;
+  const game = controller.getGame();
+  const portrait = {
+    rendered: true,
+    detail: { size: { windowWidth: 810, windowHeight: 1080 } },
+  };
+  // Preview delivers the new geometry to the outgoing page before recreating it.
+  page.onResize(portrait);
+  assert.equal(page.data.bottomInset, 0, 'Ignore the stale landscape coordinate frame');
+  page.onUnload();
+  const incoming = { ...definition, data: copy(definition.data), setData: page.setData };
+  stack.splice(0, 1, incoming);
+  incoming.onLoad();
+  incoming.onReady();
+  incoming.onResize(portrait);
+  assert.equal(incoming._controller, controller);
+  assert.equal(app.noirController, controller);
+  assert.equal(incoming._controller.getGame(), game);
+  assert.equal(incoming.data.waitingForSeat, false);
+  assert.equal(incoming.data.settingsOpen, true);
+  assert.equal(incoming.data.liveDockHeight, 208);
+  assert.equal(incoming.data.bottomInset, 0);
+  incoming.onUnload();
+  const sameOrientation = { ...definition, data: copy(definition.data), setData: page.setData };
+  stack.splice(0, 1, sameOrientation);
+  sameOrientation.onLoad();
+  sameOrientation.onReady();
+  sameOrientation.onResize(portrait);
+  assert.notEqual(
+    sameOrientation._controller,
+    controller,
+    'Reload at the same orientation is a new page',
+  );
+  assert.equal(sameOrientation.data.settingsOpen, false);
+  wx.getDeviceInfo = () => ({ platform: 'ios', model: 'iPad 7' });
+  sameOrientation.onUnload();
 });
 
 test('WeChat records and source pages keep tablet rotation when resized or reopened', (t) => {
@@ -1701,7 +1755,7 @@ test('Chinese-only settings start with sound enabled and select real dark option
   const config = JSON.parse(
     readFileSync(new URL('../../miniprogram/pages/table/table.json', import.meta.url)),
   );
-  assert.equal(config.disableScroll, false);
+  assert.equal(config.disableScroll, true);
 });
 
 test('seat inspection is available only after settlement and does not alter cards, statistics or payouts', (t) => {
@@ -2075,9 +2129,21 @@ test('WeChat record navigation keeps live bot progress and actual app background
   assert.ok(jobs.size > 0);
 });
 
-test('WeChat combined resources menu keeps both choices and rotates only while closed', (t) => {
-  const { page, jobs } = setup(t);
+test('WeChat resources share a fixed layer and the menu label rotates only while closed', (t) => {
+  const { page, jobs, wx } = setup(t);
   page._controller.hide();
+  let measure;
+  wx.createSelectorQuery = () => ({
+    select(selector) {
+      assert.equal(selector, '#resource-menu-button');
+      return this;
+    },
+    boundingClientRect(callback) {
+      measure = callback;
+      return this;
+    },
+    exec() {},
+  });
   page.startResourceRotation();
   const tick = () => {
     const timer = jobs.get(page._resourceTimer);
@@ -2097,6 +2163,14 @@ test('WeChat combined resources menu keeps both choices and rotates only while c
   }
   assert.deepEqual(seen, ['新手引导', '玩法指南', '胜率计算器', '对局记录']);
   page.toggleResourceMenu();
+  page.toggleResourceMenu();
+  measure({ left: 360, bottom: 114 });
+  assert.equal(page.data.resourceMenuOpen, false, 'A cancelled measurement must not open the menu');
+  page.toggleResourceMenu();
+  measure({ left: 360, bottom: 114 });
+  assert.equal(page.data.resourceMenuOpen, true);
+  assert.equal(page.data.resourceMenuLeft, page.data.windowWidth - 140 - 8);
+  assert.equal(page.data.resourceMenuTop, 116);
   assert.equal(page.data.resourceRolling, false);
   tick();
   assert.equal(page.data.resourceLabel, '对局记录', 'An open menu stops the rotation');
@@ -2110,11 +2184,11 @@ test('WeChat combined resources menu keeps both choices and rotates only while c
   assert.equal(page.data.guideOpen, true);
   assert.match(template, /id="resource-guide"/);
   assert.match(template, /id="resource-records"/);
-  assert.match(template, /resourceMenuOpen \? 'resource-menu-active' : ''/);
-  assert.ok(
-    cssNumber('.nav.resource-menu-active', 'z-index') > cssNumber('.resource-dismiss', 'z-index'),
-    'The entire sticky header must sit above the dismiss mask; child z-index cannot escape its parent',
+  assert.match(
+    template,
+    /class="resource-popover">\s*<view class="resource-dismiss"[^>]*\/>\s*<view class="resource-menu"/,
   );
+  assert.match(stylesheet, /\.resource-popover \{\s*position: fixed;/);
   assert.match(
     stylesheet,
     /@keyframes resource-label-in\s*\{\s*from\s*\{\s*transform: translateY\(-100%\)/,
@@ -2591,7 +2665,7 @@ test('WeChat record lists send bounded summary patches and remain idle without r
   );
 });
 
-test('WeChat history uses a compact review dock and records rely on native Back', () => {
+test('WeChat history uses a compact review dock and records display the shared table brand', () => {
   assert.match(
     template,
     /tableHeight \+ tableHeaderHeight \+ tutorialCoachHeight \+ \(waitingForSeat \? 0 : historyReadOnly \|\| compactActions \? compactDockHeight : liveDockHeight\)/,
@@ -2606,8 +2680,12 @@ test('WeChat history uses a compact review dock and records rely on native Back'
     new URL('../../miniprogram/pages/records/records.wxss', import.meta.url),
     'utf8',
   );
-  // System Back or the edge gesture returns from records; no return button.
-  assert.match(markup, /<view class="records-nav"><text>对局记录<\/text><\/view>/);
+  assert.match(markup, /class="records-nav tool-page-nav"[^>]*>\s*<template is="table-brand"/);
+  assert.match(
+    markup,
+    /<view class="records-heading tool-page-heading"><text>对局记录<\/text><\/view>/,
+  );
+  assert.match(template, /class="nav [^>]*>\s*<template\s+is="table-brand"/);
   assert.doesNotMatch(markup, /records-back|返回游戏/);
   assert.doesNotMatch(markup, /每一局的练习足迹/);
   assert.doesNotMatch(css, /\.records-nav button/);
@@ -2990,11 +3068,11 @@ test('WeChat final cards retain readable phone dimensions within the unchanged f
 test('WeChat practice heading owns reset during the hand', () => {
   assert.match(
     template,
-    /class="practice-panel"\s*><view class="session-title"\s*><view class="session-heading"\s*><text>{{sessionTitle}}<\/text\s*><text wx:if="{{standingText}}" class="standing-tag {{standingClass}}"\s*>{{standingText}}<\/text\s*><\/view\s*><button wx:if="{{!over}}" class="practice-reset"[^>]*bindtap="resetPractice">\s*重新开局\s*<\/button\s*>/,
+    /class="practice-panel"\s*><view class="session-title"\s*><view class="session-heading"\s*><text>{{sessionTitle}}<\/text\s*><text wx:if="{{standingText}}" class="standing-tag {{standingClass}}"\s*>{{standingText}}<\/text\s*><\/view\s*><button\s+wx:if="{{!over}}"\s+class="practice-reset"[^>]*bindtap="resetPractice"\s*>\s*重新开局\s*<\/button\s*>/,
   );
   assert.match(
     template,
-    /wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}" class="practice-panel"/,
+    /wx:if="{{!historyReadOnly && !waitingForSeat && !tutorialPlaying}}"\s+class="practice-panel"/,
   );
   assert.doesNotMatch(
     template,
@@ -3320,21 +3398,24 @@ test('WeChat displays complete styles without a long-press overlay or handler', 
   }
 });
 
-test('WeChat confirming a restart unlocks the table at the top of the page', (t) => {
+test('WeChat confirming a restart scrolls the table to its first row every time', (t) => {
   const { page, scrolls } = setup(t);
-  page._homeScroll = 600;
+  const initialCalls = scrolls.length;
+  const initialTarget = page.data.tableScrollTarget;
   page.resetPractice();
   assert.equal(page.data.homeLocked, true);
-  assert.equal(page.data.homeOffset, -600);
   page.confirmReset();
   assert.equal(page.data.resetOpen, false);
   assert.equal(page.data.homeLocked, false);
-  assert.equal(scrolls.at(-1), 0);
-  // Cancelling keeps the place the player was reading.
-  page._homeScroll = 600;
+  const afterReset = page.data.tableScrollTarget;
+  assert.notEqual(afterReset, initialTarget);
   page.resetPractice();
   page.closeReset();
-  assert.equal(scrolls.at(-1), 600);
+  assert.equal(page.data.tableScrollTarget, afterReset, 'Cancel keeps the current position');
+  page.resetPractice();
+  page.confirmReset();
+  assert.notEqual(page.data.tableScrollTarget, afterReset, 'A second reset issues a new command');
+  assert.equal(scrolls.length, initialCalls, 'The surrounding page never scrolls');
 });
 
 test('WeChat hand rankings shortcut resets the guide anchor on normal open and can jump again', (t) => {
@@ -3385,7 +3466,12 @@ test('WeChat practice home uses the real local routes and starts only one hand',
     assert.match(home, new RegExp(`id="${id}"[^>]*bindtap="${handler}"`));
   assert.match(home, /单机牌桌 · 开始训练/);
   assert.match(home, /无需登录 · AI对战/);
-  assert.match(template, /src="\/assets\/app-icon\.png"/);
+  const brand = readFileSync(
+    new URL('../../miniprogram/table-brand.wxml', import.meta.url),
+    'utf8',
+  );
+  assert.match(brand, /src="\/assets\/app-icon\.png"/);
+  assert.match(brand, /bindtap="returnToGame"/);
   assert.doesNotMatch(home, /筹码|盲注|买入|余额/);
   const { page, scrolls } = setup(t, { waiting: true });
   assert.equal(page._controller.getGame().hand, 0);
@@ -3393,7 +3479,8 @@ test('WeChat practice home uses the real local routes and starts only one hand',
   page.joinTable();
   assert.equal(page._controller.getGame().hand, 1);
   assert.equal(page.data.waitingForSeat, false);
-  assert.deepEqual(scrolls, [0]);
+  assert.deepEqual(scrolls, []);
+  assert.equal(page.data.tableScrollTarget, 'table-start-a');
 });
 
 test('WeChat tablet touch chrome reserves its real height and crossing the breakpoint preserves the hand', (t) => {
@@ -3716,11 +3803,8 @@ test('WeChat Back on the live table asks for a second press before leaving', (t)
   // The guard scrolls the table inside its own box, since the container
   // stops the page itself from scrolling.
   assert.equal(page.data.exitGuard, true);
-  assert.equal(page.data.containedScroll, true);
-  assert.match(
-    template,
-    /\(tutorialActive \|\| containedScroll\) && !historyReadOnly \? 'tutorial-scroll'/,
-  );
+  assert.match(template, /class="nav [^"]*"[\s\S]+?<scroll-view\s+id="table-scroll"/);
+  assert.match(template, /bounces="\{\{false\}\}"/);
   page.pageBack();
   assert.deepEqual(copy(toasts.at(-1)), { title: '再按一次退出', icon: 'none', duration: 2000 });
   // For two seconds Back is not intercepted, so a second press leaves.
@@ -3730,6 +3814,46 @@ test('WeChat Back on the live table asks for a second press before leaving', (t)
   jobs.delete(rearm[0]);
   rearm[1].fn();
   assert.equal(page.data.exitGuard, true);
+});
+
+test('one landscape edge swipe steps back once, even when WeChat also reports native Back', (t) => {
+  const { page, jobs, app, info } = setup(t, { waiting: true });
+  app.noirWindowSize = { windowWidth: 1080, windowHeight: 810 };
+  page.setData({ pageOrientation: 'auto' });
+  page.openSettings();
+  page.setData({ detailProfile: { name: 'test' } });
+  const swipe = (x, dx, dy) => {
+    page.edgeBackStart({ touches: [{ identifier: 1, clientX: x, clientY: 160 }] });
+    page.edgeBackEnd({
+      touches: [],
+      changedTouches: [{ identifier: 1, clientX: x + dx, clientY: 160 + dy }],
+    });
+  };
+  swipe(6, 50, 2);
+  swipe(6, 90, 140);
+  swipe(40, 120, 0);
+  assert.ok(!jobs.has(page._edgeTimer));
+  swipe(6, 120, 8);
+  page.pageBack(); // Native wins while the fallback is pending.
+  assert.ok(!jobs.has(page._edgeTimer));
+  assert.equal(page.data.detailProfile, null);
+  assert.equal(page.data.settingsOpen, true);
+  page.setData({ detailProfile: { name: 'test' } });
+  swipe(5, 120, 0);
+  jobs.get(page._edgeTimer).fn();
+  assert.equal(page.data.detailProfile, null);
+  page.pageBack(); // Late native callback for the same swipe.
+  assert.equal(page.data.settingsOpen, true);
+  swipe(5, 120, 0);
+  jobs.get(page._edgeTimer).fn();
+  assert.equal(page.data.settingsOpen, false);
+  app.noirWindowSize = { windowWidth: 810, windowHeight: 1080 };
+  Object.assign(info, { windowWidth: 1080, windowHeight: 810 });
+  swipe(5, 120, 0);
+  assert.ok(jobs.has(page._edgeTimer), 'A new route still recognizes the landscape device window');
+  Object.assign(info, app.noirWindowSize);
+  swipe(5, 120, 0);
+  assert.ok(!jobs.has(page._edgeTimer));
 });
 
 test('WeChat reserves cue headroom while music plays, sequences action -> win -> ceremony without cutting waveforms, and keeps the sound pool across records', async (t) => {
@@ -3782,4 +3906,46 @@ test('WeChat reserves cue headroom while music plays, sequences action -> win ->
   app.noirStopSounds();
   assert.equal(page._audio.length, 0);
   assert.ok(poolBefore.every((audio) => audio.destroyed));
+});
+
+test('WeChat selects continuous profile scrolling on iPhone, including the DevTools phone model', (t) => {
+  const { page, wx, info } = setup(t, { waiting: true });
+  Object.assign(info, { windowWidth: 390, windowHeight: 844 });
+  for (const [device, expected] of [
+    [{ platform: 'ios', model: 'iPhone' }, true],
+    [{ platform: 'devtools', model: 'iPhone 12/13 mini' }, true],
+    [{ platform: 'android', model: 'Pixel' }, false],
+  ]) {
+    wx.getDeviceInfo = () => device;
+    page.updateWindow();
+    assert.equal(page.data.chainProfileScroll, expected);
+  }
+});
+
+test('WeChat settings drag keeps only the newest offsets while the previous render is pending', (t) => {
+  const { page } = setup(t);
+  page.openSettings();
+  page.viewProfile({ currentTarget: { dataset: { id: 'rook' } } });
+  const setData = page.setData.bind(page);
+  const acknowledgements = [];
+  const patches = [];
+  page.setData = (patch, done) => {
+    patches.push(copy(patch));
+    setData(patch);
+    if (done) acknowledgements.push(done);
+  };
+  page.scrollProfileAndSettings({ profileScrollTop: 25, settingsScrollTop: 0 });
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 0 });
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 20 });
+  assert.deepEqual(patches, [{ profileScrollTop: 25 }]);
+  acknowledgements.shift()();
+  assert.deepEqual(patches, [
+    { profileScrollTop: 25 },
+    { profileScrollTop: 50, settingsScrollTop: 20 },
+  ]);
+  page.scrollProfileAndSettings({ profileScrollTop: 50, settingsScrollTop: 35 });
+  page.closeProfile();
+  acknowledgements.shift()();
+  assert.equal(page.data.settingsScrollTop, 20);
+  assert.equal(page.data.profileScrollTop, 0);
 });
