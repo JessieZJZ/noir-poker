@@ -1,5 +1,7 @@
 const { pageOrientation } = require('../../device-orientation.js');
+const { homeShare } = require('../../share.js');
 Page({
+  ...homeShare,
   data: { url: '', failed: false, pageOrientation: 'portrait' },
   onLoad(options) {
     this.updateOrientation();

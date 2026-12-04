@@ -1,7 +1,9 @@
 const tablePage = require('../table/page-definition.js');
 const { recordStartTime } = require('../../record-time.js');
+const { homeShare } = require('../../share.js');
 Page({
   ...tablePage,
+  ...homeShare,
   data: { ...tablePage.data, historyReadOnly: true },
   onLoad(options) {
     const controller = getApp().noirController;

@@ -2,6 +2,7 @@ const { deckOfCards } = require('../shared/engine/poker.js');
 const { createWinRateSession } = require('./engine/win-rate-session.js');
 const { presentCard, presentationPatch } = require('../pages/table/presentation.js');
 const navigation = require('../record-navigation.js');
+const { winRateShare } = require('../share.js');
 const {
   pageOrientation,
   windowInfo,
@@ -125,6 +126,7 @@ function pickerTitle(view) {
 }
 Page({
   ...navigation.landscapeBackEvents,
+  ...winRateShare,
   data: {
     topInset: 24,
     bottomInset: 0,

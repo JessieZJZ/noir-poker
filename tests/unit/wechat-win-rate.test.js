@@ -20,6 +20,8 @@ vm.runInNewContext(read('pages/table/presentation.js'), {
 });
 const orientation = { exports: {} };
 vm.runInNewContext(read('device-orientation.js'), { module: orientation });
+const share = { exports: {} };
+vm.runInNewContext(read('share.js'), { module: share });
 function openPage({ query = {} } = {}) {
   let definition;
   const calls = [];
@@ -66,6 +68,7 @@ function openPage({ query = {} } = {}) {
         };
       if (name === '../pages/table/presentation.js') return presentation.exports;
       if (name === '../device-orientation.js') return orientation.exports;
+      if (name === '../share.js') return share.exports;
       assert.equal(name, '../record-navigation.js');
       return {
         returnToGame: () => calls.push('return'),
