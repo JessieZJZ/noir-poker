@@ -234,6 +234,15 @@ Page({
   closePicker() {
     this._session.closePicker();
   },
+  // The page-container in win-rate.wxml takes Back while the sheet is open.
+  // It also reports leaving when the sheet closed by itself (a pick, its own
+  // buttons, the mask), by which time pickerOpen is already false.
+  pickerBack() {
+    if (!this.data.pickerOpen) return;
+    // One Back, one step: the landscape edge fallback must not also leave.
+    this.cancelEdgeBack();
+    this.closePicker();
+  },
   addOpponent() {
     this._session.addOpponent();
   },

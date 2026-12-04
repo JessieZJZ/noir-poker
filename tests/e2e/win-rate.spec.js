@@ -429,6 +429,28 @@ test('Back closes the calculator and stays on the table; the close button leaves
   expect(await page.evaluate(() => history.length)).toBe(length);
 });
 
+test('Back with the card sheet open closes only the sheet', async ({ page }) => {
+  await openCalculator(page);
+  await page.locator('[data-board="0"]').click();
+  await expect(page.locator('#win-rate-picker')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#win-rate-picker')).toBeHidden();
+  await expect(page.locator('#win-rate-dialog')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state?.noirLayer ?? null)).toBe('win-rate');
+  // The next Back closes the calculator itself.
+  await page.goBack();
+  await expect(page.locator('#win-rate-dialog')).toBeHidden();
+  // A sheet closed by its own button hands the entry back to the calculator.
+  await page.locator('#rules-button').click();
+  await page.locator('#win-rate-menu-item').click();
+  await page.locator('[data-board="0"]').click();
+  await page.locator('#win-rate-picker-back').click();
+  await expect(page.locator('#win-rate-picker')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.noirLayer ?? null)).toBe('win-rate');
+  await page.goBack();
+  await expect(page.locator('#win-rate-dialog')).toBeHidden();
+});
+
 test('the header and board stay at the top while the seats scroll', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await openCalculator(page);
