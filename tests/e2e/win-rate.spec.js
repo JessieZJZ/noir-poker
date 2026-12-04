@@ -180,7 +180,16 @@ test('closing mid-calculation cancels the run and reopening finishes it', async 
   });
   await page.locator('#rules-button').click();
   await page.locator('#win-rate-menu-item').click();
-  await expect.poll(() => odds(page)).toEqual(['63.25%', '36.21%']);
+  // The restarted run finishes. A loaded runtime may take the labelled
+  // sampling fallback instead of exact enumeration (EXACT_BUDGET_MS), so a
+  // sampled result must carry its ≈ label and stay near the exact figures.
+  await expect(page.locator('#win-rate-dialog')).toHaveAttribute('data-status', 'ready');
+  const finished = await odds(page);
+  if (finished.every((value) => value.startsWith('≈ '))) {
+    finished.forEach((value, index) =>
+      expect(Math.abs(parseFloat(value.slice(2)) - [63.25, 36.21][index])).toBeLessThan(1),
+    );
+  } else expect(finished).toEqual(['63.25%', '36.21%']);
 });
 
 for (const [width, height] of [
