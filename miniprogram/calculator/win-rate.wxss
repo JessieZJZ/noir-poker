@@ -29,28 +29,31 @@ page {
   z-index: 20;
   background: #101d1e;
 }
+/* Brand row, then the title at the left with close beside it, placed as on
+   the records page and in settings (table-brand.wxss). */
+.win-rate-nav {
+  position: absolute;
+  left: 12px;
+}
 .win-rate-heading {
   position: absolute;
-  left: 0;
-  right: 0;
-  height: 48px;
-  padding: 0 var(--win-rate-gutter);
-  box-sizing: border-box;
+  left: 12px;
+  right: 12px;
+  height: 36px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  font-size: 19px;
-  font-weight: 600;
 }
-.win-rate-title {
-  text-align: center;
-  line-height: 1.2;
+.win-rate-heading .win-rate-title {
+  display: block;
+  margin: 0;
 }
 .win-rate-close {
   position: relative;
-  width: 32px;
-  height: 32px;
+  flex: none;
+  width: 36px;
+  height: 36px;
   border: 1px solid #2c3e4a;
   border-radius: 50%;
   box-sizing: border-box;
@@ -413,6 +416,7 @@ page {
 }
 .win-rate-picker-grid {
   flex: 1;
+  overscroll-behavior: contain;
   height: 0;
   min-height: 0;
   padding: 2px 16px 2px;
@@ -507,8 +511,12 @@ page {
   page {
     --win-rate-gutter: max(16px, calc(50vw - 364px));
   }
+  .win-rate-nav {
+    left: 20px;
+  }
   .win-rate-heading {
-    font-size: 24px;
+    left: 20px;
+    right: 20px;
   }
   .win-rate-slot {
     width: 52px;

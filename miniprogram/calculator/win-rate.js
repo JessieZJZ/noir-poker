@@ -2,6 +2,7 @@ const { deckOfCards } = require('../shared/engine/poker.js');
 const { createWinRateSession } = require('./engine/win-rate-session.js');
 const { presentCard, presentationPatch } = require('../pages/table/presentation.js');
 const navigation = require('../record-navigation.js');
+const { winRateShare } = require('../share.js');
 const {
   pageOrientation,
   windowInfo,
@@ -125,6 +126,7 @@ function pickerTitle(view) {
 }
 Page({
   ...navigation.landscapeBackEvents,
+  ...winRateShare,
   data: {
     topInset: 24,
     bottomInset: 0,
@@ -233,6 +235,15 @@ Page({
   },
   closePicker() {
     this._session.closePicker();
+  },
+  // The page-container in win-rate.wxml takes Back while the sheet is open.
+  // It also reports leaving when the sheet closed by itself (a pick, its own
+  // buttons, the mask), by which time pickerOpen is already false.
+  pickerBack() {
+    if (!this.data.pickerOpen) return;
+    // One Back, one step: the landscape edge fallback must not also leave.
+    this.cancelEdgeBack();
+    this.closePicker();
   },
   addOpponent() {
     this._session.addOpponent();

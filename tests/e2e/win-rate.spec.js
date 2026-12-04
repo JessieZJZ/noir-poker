@@ -180,7 +180,16 @@ test('closing mid-calculation cancels the run and reopening finishes it', async 
   });
   await page.locator('#rules-button').click();
   await page.locator('#win-rate-menu-item').click();
-  await expect.poll(() => odds(page)).toEqual(['63.25%', '36.21%']);
+  // The restarted run finishes. A loaded runtime may take the labelled
+  // sampling fallback instead of exact enumeration (EXACT_BUDGET_MS), so a
+  // sampled result must carry its ≈ label and stay near the exact figures.
+  await expect(page.locator('#win-rate-dialog')).toHaveAttribute('data-status', 'ready');
+  const finished = await odds(page);
+  if (finished.every((value) => value.startsWith('≈ '))) {
+    finished.forEach((value, index) =>
+      expect(Math.abs(parseFloat(value.slice(2)) - [63.25, 36.21][index])).toBeLessThan(1),
+    );
+  } else expect(finished).toEqual(['63.25%', '36.21%']);
 });
 
 for (const [width, height] of [
@@ -427,6 +436,28 @@ test('Back closes the calculator and stays on the table; the close button leaves
   await expect.poll(() => page.evaluate(() => history.state?.noirLayer ?? null)).toBeNull();
   // Reopening replaced the forward entry left by Back, so the history did not grow.
   expect(await page.evaluate(() => history.length)).toBe(length);
+});
+
+test('Back with the card sheet open closes only the sheet', async ({ page }) => {
+  await openCalculator(page);
+  await page.locator('[data-board="0"]').click();
+  await expect(page.locator('#win-rate-picker')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#win-rate-picker')).toBeHidden();
+  await expect(page.locator('#win-rate-dialog')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state?.noirLayer ?? null)).toBe('win-rate');
+  // The next Back closes the calculator itself.
+  await page.goBack();
+  await expect(page.locator('#win-rate-dialog')).toBeHidden();
+  // A sheet closed by its own button hands the entry back to the calculator.
+  await page.locator('#rules-button').click();
+  await page.locator('#win-rate-menu-item').click();
+  await page.locator('[data-board="0"]').click();
+  await page.locator('#win-rate-picker-back').click();
+  await expect(page.locator('#win-rate-picker')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.noirLayer ?? null)).toBe('win-rate');
+  await page.goBack();
+  await expect(page.locator('#win-rate-dialog')).toBeHidden();
 });
 
 test('the header and board stay at the top while the seats scroll', async ({ page }) => {

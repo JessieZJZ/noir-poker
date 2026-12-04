@@ -3,6 +3,7 @@ const { presentCard, presentationPatch } = require('../table/presentation.js');
 const { recordResult, sessionStanding } = require('../../shared/engine/game-records.js');
 const navigation = require('../../record-navigation.js');
 const { recordStartTime } = require('../../record-time.js');
+const { homeShare } = require('../../share.js');
 const {
   pageOrientation,
   windowInfo,
@@ -27,6 +28,7 @@ const signed = (value, loss = false) => {
 };
 Page({
   ...navigation.landscapeBackEvents,
+  ...homeShare,
   data: {
     sessions: [],
     cardArt: {},

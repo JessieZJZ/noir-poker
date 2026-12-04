@@ -20,6 +20,8 @@ vm.runInNewContext(read('pages/table/presentation.js'), {
 });
 const orientation = { exports: {} };
 vm.runInNewContext(read('device-orientation.js'), { module: orientation });
+const share = { exports: {} };
+vm.runInNewContext(read('share.js'), { module: share });
 function openPage({ query = {} } = {}) {
   let definition;
   const calls = [];
@@ -66,6 +68,7 @@ function openPage({ query = {} } = {}) {
         };
       if (name === '../pages/table/presentation.js') return presentation.exports;
       if (name === '../device-orientation.js') return orientation.exports;
+      if (name === '../share.js') return share.exports;
       assert.equal(name, '../record-navigation.js');
       return {
         returnToGame: () => calls.push('return'),
@@ -300,6 +303,25 @@ test('WeChat win rate page follows rotation and resizing', () => {
   assert.equal(scrolls.length, 1);
 });
 
+test('WeChat win rate Back with the card sheet open closes only the sheet', () => {
+  const { page, calls } = openPage();
+  let edgeCancels = 0;
+  page.cancelEdgeBack = () => edgeCancels++;
+  tap(page, 'openBoardCard', { index: 0 });
+  assert.equal(page.data.pickerOpen, true);
+  page.pickerBack();
+  assert.equal(page.data.pickerOpen, false);
+  assert.equal(edgeCancels, 1);
+  assert.deepEqual(calls, []);
+  // The container also reports leaving after the sheet closed by itself.
+  tap(page, 'openBoardCard', { index: 0 });
+  tap(page, 'closePicker');
+  page.pickerBack();
+  assert.equal(page.data.pickerOpen, false);
+  assert.equal(edgeCancels, 1);
+  assert.deepEqual(calls, []);
+});
+
 test('WeChat win rate entry and template keep the Web controls', () => {
   const table = read('pages/table/table-surface.wxml'),
     page = read('calculator/win-rate.wxml'),
@@ -312,10 +334,20 @@ test('WeChat win rate entry and template keep the Web controls', () => {
   assert.doesNotMatch(page, /计算<\/button>|分享|收藏/);
   assert.match(style, /win-rate-sheet 0\.2s ease-out/);
   assert.match(style, /win-rate-spin 0\.8s linear infinite/);
+  assert.match(page, /^<page-meta\s+page-orientation="\{\{pageOrientation\}\}"/);
+  // The open card sheet freezes the page and takes Back for itself.
+  assert.match(page, /page-style="\{\{pickerOpen \? 'overflow: hidden;' : ''\}\}"/);
   assert.match(
     page,
-    /^<page-meta page-orientation="\{\{pageOrientation\}\}" bindresize="onResize"/,
+    /<page-container\s+show="\{\{pickerOpen\}\}"[^>]*bind:beforeleave="pickerBack"/,
   );
+  // Brand on its own row and the title at the left, as on records and settings.
+  assert.match(
+    page,
+    /class="win-rate-nav tool-page-nav" style="top: \{\{topInset\}\}px;">\s*<template is="table-brand" \/>\s*<\/view>/,
+  );
+  assert.match(page, /<text class="win-rate-title tool-page-heading">胜率计算器<\/text>/);
+  assert.match(style, /\.win-rate-nav \{\s*position: absolute;\s*left: 12px;/);
   assert.match(style, /height: 50vh/);
   assert.match(style, /@media \(orientation: landscape\) and \(max-height: 700px\)/);
 });

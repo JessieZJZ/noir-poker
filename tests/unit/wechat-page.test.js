@@ -80,6 +80,10 @@ vm.runInNewContext(
   readFileSync(new URL('../../miniprogram/device-orientation.js', import.meta.url), 'utf8'),
   { module: orientationModule },
 );
+const shareModule = { exports: {} };
+vm.runInNewContext(readFileSync(new URL('../../miniprogram/share.js', import.meta.url), 'utf8'), {
+  module: shareModule,
+});
 const presentationModule = { exports: {} };
 const recordTimeModule = { exports: {} };
 vm.runInNewContext(
@@ -2289,6 +2293,7 @@ function secondaryPage(t, file, fixture) {
           return { recordResult, sessionStanding };
         if (name === '../table/page-definition.js') return fixture.definition;
         if (name === '../table/presentation.js') return presentationModule.exports;
+        if (name === '../../share.js') return shareModule.exports;
         assert.equal(name, '../../shared/engine/chip-format.js');
         return { compactChips };
       },
