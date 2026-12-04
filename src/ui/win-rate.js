@@ -131,6 +131,8 @@ export function createWinRatePage() {
   const scrollLock = createDialogScrollLock(dialog);
   // Back closes the calculator and returns to the table, as its close button does.
   const historyEntry = historyLayers.register('win-rate', () => dialog.close());
+  // Back (including the iOS edge swipe) with the card sheet open closes only the sheet.
+  const pickerEntry = historyLayers.register('win-rate-picker', () => session.closePicker());
   const session = createWinRateSession({ onChange: render });
 
   // Each change rebuilds these rows, so keyboard focus follows its data key.
@@ -171,6 +173,7 @@ export function createWinRatePage() {
       const opening = !picker.open;
       if (opening) {
         picker.showModal();
+        pickerEntry.open();
         grid.scrollTop = 0;
       }
       revealTarget();
@@ -184,6 +187,7 @@ export function createWinRatePage() {
         });
     } else {
       if (picker.open) picker.close();
+      pickerEntry.close();
       body.style.paddingBottom = '';
       if (focus) dialog.querySelector(focus)?.focus();
     }
@@ -211,6 +215,7 @@ export function createWinRatePage() {
     if (!picker.open) session.closePicker();
   });
   dialog.addEventListener('close', () => {
+    pickerEntry.close();
     historyEntry.close();
     session.closePicker();
     session.pause();

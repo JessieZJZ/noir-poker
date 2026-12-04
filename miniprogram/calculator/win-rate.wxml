@@ -1,4 +1,9 @@
-<page-meta page-orientation="{{pageOrientation}}" bindresize="onResize" />
+<page-meta
+  page-orientation="{{pageOrientation}}"
+  page-style="{{pickerOpen ? 'overflow: hidden;' : ''}}"
+  bindresize="onResize"
+/>
+<!-- page-style above: while the card sheet is open only the deck scrolls, never the page. -->
 <import src="../table-brand.wxml" />
 <view
   capture-bind:touchstart="edgeBackStart"
@@ -6,9 +11,11 @@
   capture-bind:touchcancel="cancelEdgeBack"
 >
   <view class="win-rate-chrome" style="height: {{topInset + 84}}px;">
-    <view class="win-rate-heading" style="top: {{topInset + 36}}px;">
+    <view class="win-rate-nav tool-page-nav" style="top: {{topInset}}px;">
       <template is="table-brand" />
-      <text class="win-rate-title">胜率计算器</text>
+    </view>
+    <view class="win-rate-heading" style="top: {{topInset + 36}}px;">
+      <text class="win-rate-title tool-page-heading">胜率计算器</text>
       <view
         id="win-rate-close"
         class="win-rate-close"
@@ -137,6 +144,15 @@
   <view class="win-rate-actions" style="padding-bottom: {{bottomInset + 12}}px;">
     <button id="win-rate-clear" hover-class="none" bindtap="clearAll">清空</button>
   </view>
+  <!-- Back (the swipe or the button) closes the card sheet instead of the page. -->
+  <page-container
+    show="{{pickerOpen}}"
+    overlay="{{false}}"
+    duration="{{0}}"
+    z-index="{{0}}"
+    custom-style="height: 0; overflow: hidden; background: transparent;"
+    bind:beforeleave="pickerBack"
+  />
   <view
     wx:if="{{pickerOpen}}"
     class="win-rate-mask"
