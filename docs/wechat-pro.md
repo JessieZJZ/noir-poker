@@ -38,7 +38,7 @@
 - **下单签名** `createOrder`：用登录码换 session_key（code2Session），生成单号和 `signData`，计算 `paySig` = HMAC-SHA256(AppKey, `requestVirtualPayment&` + signData) 与 `signature` = HMAC-SHA256(session_key, signData)，单号记在该玩家的记录上。已购用户直接返回 `{ unlocked: true }`，不会重复扣款。
 - **发货推送**：接收 `xpay_goods_deliver_notify` 和 `xpay_refund_notify`，返回 `{ ErrCode: 0, ErrMsg: 'success' }`；查单失败时返回非 0，让微信重试。
 - **查单确认**：任何解锁都先调用 `/xpay/query_order`（`pay_sig` = HMAC-SHA256(AppKey, `/xpay/query_order&` + 请求体)），状态为 2/3/4（已支付、发货中、已发货）且金额为 499 分才记为已购；状态 5/8（已退款）撤销对应订单的解锁。伪造的推送或客户端伪造的调用都不会解锁。
-- **查询是否已购** `entitlement`：先看该玩家的记录；未解锁时逐一核对最近 5 个单号，推送丢失也能补上。
+- **查询是否已购** `entitlement`：先看该玩家的记录；未解锁时逐一核对最近 5 个单号，推送丢失也能补上。下单超过一天仍未支付（或微信查无此单）的单号会从记录里删掉，免得每次启动都去查放弃的订单；网络或 access_token 出错时不删。
 
 微信只能按单号查单笔订单，不能列出某个用户买过的道具，所以换手机或重装后要认出已购用户，需要服务端记住“谁买过”。云函数在第一次下单时自动创建集合 `noir_pro_owners`，每位玩家一条记录：`{ unlocked, outTradeNo, orders, updatedAt }`，只含 openid、单号和解锁状态。每笔订单的金额与状态以小程序后台「虚拟支付 → 交易订单」为准。
 
@@ -84,6 +84,8 @@ AppKey 和 AppSecret 只放在云函数的环境变量里，**不进仓库、不
    | `WX_APP_ID`     | 可选；默认取调用方的 AppID                         |
 
    缺少前三项中任一项时，云函数只返回 `NOT_CONFIGURED`，小程序保持锁定。
+
+   同时在「版本与配置」里把 `noirPro` 的超时时间从默认 3 秒调到 10 秒：一次查询要先换 access_token 再逐个查单，微信接口慢时 3 秒可能不够。
 
 5. 开发者工具「云开发 → 设置 → 其他设置 → 消息推送」选择推送到云函数，为 `xpay_goods_deliver_notify` 和 `xpay_refund_notify` 两个事件选择本环境的 `noirPro`。
 6. 在 `miniprogram/pro-config.js` 填入 `cloudEnv: '<环境 ID>'`，重新构建上传。付费说明的“升级解锁”随即可用；未填写时显示“支付暂未开通，敬请期待。”，所有工具保持锁定。

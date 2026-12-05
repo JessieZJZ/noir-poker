@@ -21,6 +21,12 @@ const OWNED_STATUS = new Set([2, 3, 4]);
 const REFUNDED_STATUS = new Set([5, 8]);
 const OWNERS = 'noir_pro_owners';
 const RECENT_ORDERS = 5;
+// An order still unpaid a day after it was placed is dropped from the player's
+// record, so launches stop asking WeChat about abandoned payments. A day
+// leaves room for WeChat's delivery push retries.
+const STALE_ORDER_MS = 24 * 60 * 60 * 1000;
+// Token errors say nothing about the order itself.
+const TOKEN_ERRORS = new Set([40001, 40014, 42001]);
 const API = 'https://api.weixin.qq.com';
 const OK = Object.freeze({ ErrCode: 0, ErrMsg: 'success' });
 
@@ -106,12 +112,16 @@ function createNoirPro({
       `${API}/xpay/query_order?access_token=${encodeURIComponent(await accessToken())}&pay_sig=${signature}`,
       { method: 'POST', body },
     );
-    if (result?.errcode) throw Error(`query_order ${result.errcode} ${result.errmsg || ''}`);
+    if (result?.errcode)
+      throw Object.assign(Error(`query_order ${result.errcode} ${result.errmsg || ''}`), {
+        errcode: result.errcode,
+      });
     return result?.order || null;
   }
 
   // One record per player in a collection the function creates itself:
-  // { unlocked, outTradeNo (the owning order), orders (recent order numbers) }.
+  // { unlocked, outTradeNo (the owning order), orders (recent order numbers),
+  //   placed ({ [order]: time placed }) }.
   // WeChat can look up an order by number but cannot list what a player has
   // bought, so restoring on a new phone needs this record.
   let collectionReady = false;
@@ -184,11 +194,14 @@ function createNoirPro({
       outTradeNo,
       attach: 'noir-pro',
     });
+    const orders = [outTradeNo, ...(owner?.orders || [])].slice(0, RECENT_ORDERS);
+    const placed = { ...owner?.placed, [outTradeNo]: now() };
     await writeOwner(openid, {
       unlocked: false,
       outTradeNo: '',
       ...owner,
-      orders: [outTradeNo, ...(owner?.orders || [])].slice(0, RECENT_ORDERS),
+      orders,
+      placed: Object.fromEntries(orders.map((id) => [id, placed[id] || 0])),
     });
     return {
       signData,
@@ -204,15 +217,39 @@ function createNoirPro({
     const owner = await readOwner(openid);
     if (owner?.unlocked) return { unlocked: true };
     const pending = outTradeNo ? [outTradeNo] : owner?.orders || [];
+    const stale = (id) =>
+      !outTradeNo &&
+      id !== owner?.outTradeNo &&
+      now() - (owner?.placed?.[id] || 0) > STALE_ORDER_MS;
+    const drop = [];
     for (const id of pending) {
       try {
         if (await reconcile(openid, id)) return { unlocked: true };
+        // WeChat answered: unpaid, refunded or otherwise not owned.
+        if (stale(id)) drop.push(id);
       } catch (error) {
-        // An order whose payment never started may be unknown to WeChat.
+        // An order whose payment never started is unknown to WeChat. A network
+        // or token failure says nothing about the order, so it is kept.
+        if (error.errcode && !TOKEN_ERRORS.has(error.errcode) && stale(id)) drop.push(id);
         console.warn('NOIR PRO order not checked', id, error.message);
       }
     }
+    if (drop.length) await forget(openid, drop);
     return { unlocked: false };
+  }
+  async function forget(openid, ids) {
+    try {
+      const owner = await readOwner(openid);
+      if (!owner || owner.unlocked) return;
+      const orders = (owner.orders || []).filter((id) => !ids.includes(id));
+      await writeOwner(openid, {
+        ...owner,
+        orders,
+        placed: Object.fromEntries(orders.map((id) => [id, owner.placed?.[id] || 0])),
+      });
+    } catch (error) {
+      console.warn('NOIR PRO stale orders kept', error.message);
+    }
   }
 
   async function push(event) {

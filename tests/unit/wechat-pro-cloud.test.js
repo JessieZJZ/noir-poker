@@ -82,7 +82,14 @@ function setup({ openid = 'user-a', configured = config } = {}) {
     now: () => clock++,
     random: () => 'abc123',
   });
-  return { db, wechat, handle, as: (id) => (caller = id), push: (event) => handle(event) };
+  return {
+    db,
+    wechat,
+    handle,
+    as: (id) => (caller = id),
+    push: (event) => handle(event),
+    advance: (ms) => (clock += ms),
+  };
 }
 test('the cloud product matches the mini program product', () => {
   assert.deepEqual({ ...PRODUCT }, { id: PRO_PRODUCT.id, price: PRO_PRODUCT.price });
@@ -295,6 +302,52 @@ test('restoring on a new phone finds the paid order among abandoned ones', async
   }
   assert.equal(warnings.length, 1, 'the unknown order is skipped');
   assert.equal(db.tables.get('noir_pro_owners').get('user-a').outTradeNo, orders[2]);
+});
+
+test('launch checks drop orders left unpaid for a day, and keep fresh, unanswered and paid ones', async () => {
+  const { handle, wechat, db, advance } = setup();
+  const make = () =>
+    handle({ action: 'createOrder', code: 'code-user-a', productId: 'noir_pro_unlock' });
+  const record = () => db.tables.get('noir_pro_owners').get('user-a');
+  const quiet = async (run) => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      return await run();
+    } finally {
+      console.warn = warn;
+    }
+  };
+  const unknown = (await make()).outTradeNo; // payment never opened
+  const unpaid = (await make()).outTradeNo; // opened, then cancelled
+  const offline = (await make()).outTradeNo; // WeChat could not be reached
+  wechat.ledger.set(unpaid, { openid: 'user-a', status: 0, order_fee: 499 });
+  const reach = wechat.http;
+  const http = async (url, options) => {
+    if (url.includes('/xpay/query_order') && JSON.parse(options.body).order_id === offline)
+      throw Error('network');
+    return reach(url, options);
+  };
+  const flaky = createNoirPro({
+    db,
+    context: () => ({ OPENID: 'user-a', APPID: 'wx-app' }),
+    http,
+    config,
+    now: () => 1_800_000_000_000 + 25 * 60 * 60 * 1000,
+  });
+  // Within the day nothing is dropped: a delivery push may still be retried.
+  assert.deepEqual(await quiet(() => handle({ action: 'entitlement' })), { unlocked: false });
+  assert.deepEqual(record().orders, [offline, unpaid, unknown]);
+  // A day later the unknown and unpaid orders go; the unanswered one stays.
+  advance(25 * 60 * 60 * 1000);
+  assert.deepEqual(await quiet(() => flaky({ action: 'entitlement' })), { unlocked: false });
+  assert.deepEqual(record().orders, [offline]);
+  assert.deepEqual(Object.keys(record().placed), [offline]);
+  // A fresh order is checked as usual and, once paid, unlocks.
+  const fresh = (await make()).outTradeNo;
+  wechat.ledger.set(fresh, { openid: 'user-a', status: 2, order_fee: 499 });
+  assert.deepEqual(await quiet(() => handle({ action: 'entitlement' })), { unlocked: true });
+  assert.equal(record().outTradeNo, fresh);
 });
 
 test('a second function instance reuses the existing collection', async () => {
