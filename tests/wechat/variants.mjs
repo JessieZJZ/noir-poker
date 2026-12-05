@@ -97,19 +97,47 @@ try {
     last = await cards[3].offset(),
     lastSize = await cards[3].size();
   // The four cards fit in the two-card footprint so the bottom seats stay clear.
-  assert.ok(last.left + lastSize.width - first.left <= wrapSize.width + 3);
+  // The outer cards are fanned a few degrees, which widens their box slightly.
+  assert.ok(last.left + lastSize.width - first.left <= wrapSize.width * 1.06 + 3);
+  const seatBoxes = await Promise.all(
+    (await page.$$('.seat-body')).map(async (seat) => ({
+      ...(await seat.offset()),
+      ...(await seat.size()),
+    })),
+  );
+  for (const card of cards) {
+    const at = await card.offset(),
+      size = await card.size();
+    for (const seat of seatBoxes)
+      assert.ok(
+        at.left + size.width <= seat.left ||
+          seat.left + seat.width <= at.left ||
+          at.top + size.height <= seat.top ||
+          seat.top + seat.height <= at.top,
+        'an Omaha hero card overlaps a seat',
+      );
+  }
   await (await page.$('[data-preset="all"]')).tap();
   await page.waitFor(200);
   data = await page.data();
   assert.equal(data.raiseTo, data.maxRaise);
   report.checks.push({ name: 'omaha', maxRaise: data.maxRaise, heroCards: 4 });
   await capture('omaha-hero-turn');
-  await mini.evaluate(() => {
-    const current = getCurrentPages().at(-1);
-    current.act({ currentTarget: { dataset: { action: 'call' } } });
-  });
-  await mini.evaluate(() => getCurrentPages().at(-1).finishHand?.());
-  const omahaDone = await wait('omaha settlement', (g) => g.phase === 'done', 120000);
+  // Check or call every hero turn: the table fast-forwards only after the
+  // hero has folded or is all-in, so the hero plays the hand out.
+  const omahaDeadline = Date.now() + 120000;
+  let omahaDone = await game();
+  while (omahaDone.phase !== 'done') {
+    if (Date.now() >= omahaDeadline) throw Error('omaha settlement: the hand did not finish');
+    if (omahaDone.phase === 'playing' && omahaDone.actor === 0)
+      await mini.evaluate(() =>
+        getCurrentPages()
+          .at(-1)
+          .act({ currentTarget: { dataset: { action: 'call' } } }),
+      );
+    await page.waitFor(200);
+    omahaDone = await game();
+  }
   assert.equal(
     omahaDone.players.reduce((sum, p) => sum + p.stack, 0),
     omaha.players.length * omaha.stakes.startingStack,
@@ -139,7 +167,11 @@ try {
   await page.waitFor(1500);
   data = await page.data();
   assert.equal(data.fixedLimit, true);
-  assert.match(data.limitNote, /^有限注：每次下注或加注固定 .+ · 本轮已有 1 \/ 4 注$/);
+  // A bot may raise before the hero acts, so the count can be above one.
+  assert.match(
+    data.limitNote,
+    /^有限注：(每次下注或加注固定 .+ · 本轮已有 [1-3] \/ 4 注|本轮已达 4 注上限，只能跟注或弃牌)$/,
+  );
   assert.ok(await page.$('#limit-note'));
   assert.equal(await page.$('#raise-track'), null);
   assert.equal(data.squidStatus.active, true);

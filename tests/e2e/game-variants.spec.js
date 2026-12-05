@@ -47,6 +47,43 @@ test('Omaha caps the raise slider at the pot and names the preset Max', async ({
   await expect(page.locator('#raise-button')).not.toContainText('全下');
 });
 
+test('Omaha seat cards stay inside the two-card slot the table fit measures', async ({ page }) => {
+  await page.evaluate(() => window.qa.variantTurn('omaha', 6));
+  const overflow = (selector) =>
+    page.evaluate((cards) => {
+      const slots = [...document.querySelectorAll('.seat .mini-cards')];
+      return slots.map((slot) => {
+        const box = slot.getBoundingClientRect(),
+          rects = [...slot.querySelectorAll(cards)].map((c) => c.getBoundingClientRect());
+        // Rotation widens the outer cards by a few pixels at most.
+        return {
+          count: rects.length,
+          left: box.left - Math.min(...rects.map((r) => r.left)),
+          right: Math.max(...rects.map((r) => r.right)) - box.right,
+        };
+      });
+    }, selector);
+  for (const slot of await overflow('.card-back')) {
+    expect(slot.count).toBe(4);
+    expect(slot.left).toBeLessThan(4);
+    expect(slot.right).toBeLessThan(4);
+  }
+  await page.evaluate(() => {
+    for (let i = 0; i < 60 && window.noir.getState().phase !== 'done'; i++) {
+      window.qa.allinRest();
+      window.qa.finish();
+    }
+  });
+  await expect(page.locator('.seat .mini-cards.revealed-cards').first()).toBeVisible();
+  for (const slot of await overflow('.playing-card')) {
+    if (!slot.count) continue;
+    expect(slot.count).toBe(4);
+    // Revealed faces overlap, keeping every corner index in view.
+    expect(slot.left).toBeLessThan(12);
+    expect(slot.right).toBeLessThan(12);
+  }
+});
+
 test('limit squid replaces the slider with a fixed bet and shows the squid status', async ({
   page,
 }) => {
