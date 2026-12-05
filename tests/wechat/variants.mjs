@@ -142,6 +142,25 @@ try {
     omahaDone.players.reduce((sum, p) => sum + p.stack, 0),
     omaha.players.length * omaha.stakes.startingStack,
   );
+  // Reveal every seat, as the eye button does, then keep the top seat's
+  // four cards clear of the hint line above them.
+  await mini.evaluate(() => {
+    const current = getCurrentPages().at(-1);
+    for (const seat of current.data.seats || [])
+      if (!seat.cards?.length && !seat.out) current._controller.peek(seat.id);
+  });
+  await page.waitFor(1200);
+  const hint = await page.$('.hint-slot');
+  const hintBottom = (await hint.offset()).top + (await hint.size()).height;
+  let revealedTop = Infinity;
+  for (const card of await page.$$('.seat-hole .mini-card'))
+    revealedTop = Math.min(revealedTop, (await card.offset()).top);
+  assert.ok(Number.isFinite(revealedTop), 'settled Omaha seats show their cards');
+  assert.ok(
+    revealedTop - hintBottom >= 2,
+    `top seat cards start ${revealedTop - hintBottom}px below the hint line`,
+  );
+  report.checks.push({ name: 'omaha-hint-gap', gap: revealedTop - hintBottom });
   await capture('omaha-settled');
 
   // Calculator from an Omaha table opens with four-card hands.
