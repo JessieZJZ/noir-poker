@@ -4,21 +4,14 @@ import {
   PRO_FEATURE_ORDER,
   PRO_PRODUCT,
   PRO_DELIVERY_CHECKS,
-  WECHAT_PRO_KEY,
+  PRO_DELIVERY_INTERVAL_MS,
+  PRO_MESSAGES,
   createWechatPro,
   createVirtualPaymentProvider,
   createConfiguredProvider,
   wechatTooOldForIos,
 } from '../../src/platform/wechat-pro.js';
 
-const memory = (entries = []) => {
-  const map = new Map(entries);
-  return {
-    map,
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => map.set(key, value),
-  };
-};
 const store = (options = {}) => createWechatPro({ wait: async () => {}, ...options });
 
 test('NOIR PRO sells exactly the six requested tools for ¥4.99', () => {
@@ -35,80 +28,82 @@ test('NOIR PRO sells exactly the six requested tools for ¥4.99', () => {
 });
 
 test('NOIR PRO starts locked, offers no purchase without a server, and ignores other features', async () => {
-  const pro = store({ storage: memory() });
+  const pro = store();
   assert.equal(pro.unlocked(), false);
   assert.equal(pro.available(), false);
   assert.equal(pro.locked('review'), true);
   assert.equal(pro.locked('tutorial'), false);
   assert.equal(pro.locked('toString'), false);
-  assert.deepEqual(await pro.purchase(), {
+  assert.deepEqual(await pro.unlock(), {
     status: 'unavailable',
-    message: '支付暂未开通，敬请期待。',
+    message: PRO_MESSAGES.unavailable,
   });
-  assert.equal((await pro.restore()).status, 'unavailable');
   assert.equal(await pro.refresh(), false);
 });
 
-test('NOIR PRO trusts the unlock this device recorded, without the server, and survives corrupt storage', async () => {
-  const saved = memory([[WECHAT_PRO_KEY, JSON.stringify({ unlocked: true, verifiedAt: 5 })]]);
-  assert.equal(store({ storage: saved }).unlocked(), true);
-  assert.equal(store({ storage: memory([[WECHAT_PRO_KEY, '{oops']]) }).unlocked(), false);
-  assert.equal(store({ storage: memory([[WECHAT_PRO_KEY, '"yes"']]) }).unlocked(), false);
-  // Once unlocked here, launches and returns never ask the server again.
-  let calls = 0;
-  const owner = store({
-    storage: saved,
-    provider: {
-      entitlement: async () => {
-        calls++;
-        return { unlocked: false };
-      },
+test('NOIR PRO keeps nothing on the device: each launch starts locked and asks the server once', async () => {
+  let owned = true,
+    calls = 0;
+  const provider = {
+    entitlement: async () => {
+      calls++;
+      return { unlocked: owned };
     },
-  });
-  assert.equal(await owner.refresh(), true);
-  assert.equal(calls, 0);
-  assert.equal(JSON.parse(saved.map.get(WECHAT_PRO_KEY)).unlocked, true);
-  // A locked device whose check fails stays as it was, silently, and the
-  // next check retries; a manual restore says the connection failed.
-  let online = false;
+  };
+  const first = store({ provider });
   const changes = [];
-  const fresh = memory();
-  const locked = store({
-    storage: fresh,
+  first.subscribe((locks) => changes.push(locks.review));
+  const [launch, tap] = await Promise.all([first.refresh(), first.refresh()]);
+  assert.deepEqual([launch, tap], [true, true]);
+  assert.equal(calls, 1, 'concurrent checks share one call');
+  assert.deepEqual(changes, [false], 'an owner unlocks silently at launch');
+  assert.equal(await first.refresh(), true);
+  assert.equal(calls, 1, 'an unlocked launch does not ask again');
+  // Refunded: the next launch finds no purchase and stays locked.
+  owned = false;
+  const next = store({ provider });
+  assert.equal(next.unlocked(), false);
+  assert.equal(await next.refresh(), false);
+  assert.equal(calls, 2);
+});
+
+test('NOIR PRO: a failed check changes nothing and the 升级解锁 tap asks again', async () => {
+  let online = false,
+    purchases = 0;
+  const pro = store({
     provider: {
       entitlement: async () => {
         if (!online) throw Error('offline');
         return { unlocked: true };
       },
+      purchase: async () => (purchases++, { status: 'paid', outTradeNo: 'T' }),
     },
   });
-  locked.subscribe((locks) => changes.push(locks.review));
-  assert.equal(await locked.refresh(), false);
+  const changes = [];
+  pro.subscribe((locks) => changes.push(locks.review));
+  assert.equal(await pro.refresh(), false);
   assert.deepEqual(changes, []);
-  assert.deepEqual(await locked.restore(), {
-    status: 'failed',
-    message: '暂时无法连接，请稍后重试。',
-  });
+  // Without an answer the tap does not pay: the player may already own it.
+  assert.deepEqual(await pro.unlock(), { status: 'failed', message: PRO_MESSAGES.offline });
+  assert.equal(purchases, 0);
   online = true;
-  assert.equal(await locked.refresh(), true);
+  // Bought before (on this or another phone): the tap unlocks without paying.
+  assert.deepEqual(await pro.unlock(), { status: 'unlocked', message: PRO_MESSAGES.unlocked });
+  assert.equal(purchases, 0);
   assert.deepEqual(changes, [false]);
-  assert.equal(JSON.parse(fresh.map.get(WECHAT_PRO_KEY)).unlocked, true);
-  // Nobody bought on this WeChat account: a manual restore says so.
-  const never = store({ provider: { entitlement: async () => ({ unlocked: false }) } });
-  assert.equal((await never.restore()).message, '这个微信号还没有购买记录。');
+  assert.deepEqual(await pro.unlock(), { status: 'unlocked' });
 });
 
-test('NOIR PRO purchase waits for the server to record delivery, once, even when tapped twice', async () => {
+test('NOIR PRO unlock pays when no purchase is on record and waits for delivery, once, even when tapped twice', async () => {
   let checks = 0,
     purchases = 0;
-  const storage = memory();
   const pro = store({
-    storage,
     provider: {
       async entitlement(order) {
         checks++;
-        // The delivery push lands on the third check.
-        return { unlocked: order?.outTradeNo === 'T1' && checks >= 3 };
+        // The first check finds no purchase; the delivery lands on the
+        // third check after paying.
+        return { unlocked: order?.outTradeNo === 'T1' && checks >= 4 };
       },
       async purchase(product) {
         purchases++;
@@ -117,30 +112,35 @@ test('NOIR PRO purchase waits for the server to record delivery, once, even when
       },
     },
   });
-  const first = pro.purchase();
-  assert.equal(pro.purchasing(), true);
-  const second = pro.purchase();
+  const first = pro.unlock();
+  assert.equal(pro.busy(), true);
+  const second = pro.unlock();
   assert.equal(first, second);
   assert.deepEqual(await first, { status: 'unlocked', message: '已解锁完整版' });
   assert.equal(purchases, 1);
-  assert.equal(checks, 3);
-  assert.equal(pro.purchasing(), false);
+  assert.equal(checks, 4);
+  assert.equal(pro.busy(), false);
   assert.equal(pro.unlocked(), true);
-  assert.equal(JSON.parse(storage.map.get(WECHAT_PRO_KEY)).unlocked, true);
-  assert.deepEqual(await pro.purchase(), { status: 'unlocked' });
+  assert.deepEqual(await pro.unlock(), { status: 'unlocked' });
 });
 
-test('NOIR PRO reports a paid order that is not yet delivered, a cancel, and a failure', async () => {
+test('NOIR PRO reports a paid order still unconfirmed after every retry, a cancel, and a failure', async () => {
   let checks = 0;
+  const waits = [];
   const outcomes = [
     { status: 'paid', outTradeNo: 'late' },
     { status: 'cancelled' },
     Object.assign(Error('x'), { userMessage: '下单失败，请稍后重试。' }),
   ];
   const pro = store({
-    storage: memory(),
+    wait: async (ms) => waits.push(ms),
     provider: {
-      entitlement: async () => (checks++, { unlocked: false }),
+      entitlement: async (order) => {
+        checks++;
+        // The confirmation itself errors part of the time.
+        if (order && checks % 2) throw Error('timeout');
+        return { unlocked: false };
+      },
       purchase: async () => {
         const next = outcomes.shift();
         if (next instanceof Error) throw next;
@@ -148,22 +148,25 @@ test('NOIR PRO reports a paid order that is not yet delivered, a cancel, and a f
       },
     },
   });
-  assert.equal((await pro.purchase()).status, 'pending');
-  assert.equal(checks, PRO_DELIVERY_CHECKS);
-  assert.deepEqual(await pro.purchase(), { status: 'cancelled' });
-  assert.deepEqual(await pro.purchase(), { status: 'failed', message: '下单失败，请稍后重试。' });
+  assert.deepEqual(await pro.unlock(), {
+    status: 'pending',
+    message: '支付已完成，订单确认中，请稍后重新进入小程序。',
+  });
+  assert.equal(checks, 1 + PRO_DELIVERY_CHECKS);
+  assert.deepEqual(waits, Array(PRO_DELIVERY_CHECKS - 1).fill(PRO_DELIVERY_INTERVAL_MS));
+  assert.deepEqual(await pro.unlock(), { status: 'cancelled' });
+  assert.deepEqual(await pro.unlock(), { status: 'failed', message: '下单失败，请稍后重试。' });
   assert.equal(pro.unlocked(), false);
 });
 
-test('NOIR PRO reload takes up storage written by DevTools automation', () => {
-  const storage = memory();
-  const pro = store({ storage });
+test('NOIR PRO setForTesting lets DevTools automation start unlocked', () => {
+  const pro = store();
   const changes = [];
   pro.subscribe((locks) => changes.push(locks.retry));
-  storage.setItem(WECHAT_PRO_KEY, JSON.stringify({ unlocked: true }));
-  assert.equal(pro.reload(), true);
-  assert.equal(pro.reload(), true);
-  assert.deepEqual(changes, [false]);
+  assert.equal(pro.setForTesting(true), true);
+  assert.equal(pro.setForTesting(true), true);
+  assert.equal(pro.setForTesting(false), false);
+  assert.deepEqual(changes, [false, true]);
 });
 
 function fakeWx({ payment = 'ok', missing = false } = {}) {

@@ -3966,14 +3966,9 @@ test('WeChat settings drag keeps only the newest offsets while the previous rend
 
 // NOIR PRO: the six paid tools open the paywall until the App's store unlocks.
 function proStore({ unlocked = false, provider = null } = {}) {
-  const storage = new Map(
-    unlocked ? [[wechatPro.WECHAT_PRO_KEY, JSON.stringify({ unlocked: true })]] : [],
-  );
-  return wechatPro.createWechatPro({
-    storage: { getItem: (key) => storage.get(key) ?? null, setItem: (k, v) => storage.set(k, v) },
-    provider,
-    wait: async () => {},
-  });
+  const store = wechatPro.createWechatPro({ provider, wait: async () => {} });
+  if (unlocked) store.setForTesting(true);
+  return store;
 }
 function settleHand(page) {
   const game = page._controller.getGame();
@@ -4024,8 +4019,10 @@ test('NOIR PRO: locked tools open the paywall instead of acting', (t) => {
   // The template marks each locked tool and offers the purchase.
   for (const feature of ['retry', 'review', 'records', 'winRate', 'runout', 'refill'])
     assert.match(template, new RegExp(`proLocks\\.${feature}`));
-  assert.match(template, /id="pro-buy-button"[^>]*bindtap="buyPro"/);
-  assert.match(template, /id="pro-restore-button"[^>]*bindtap="restorePro"/);
+  // One button, 升级解锁: no separate restore.
+  assert.match(template, /id="pro-unlock-button"[^>]*bindtap="unlockPro"/);
+  assert.match(template, /升级解锁 /);
+  assert.doesNotMatch(template, /恢复购买/);
   assert.match(template, /id="pro-decline-refill"[^>]*bindtap="declineRefill"/);
 });
 
@@ -4084,7 +4081,7 @@ test('NOIR PRO: buying unlocks every tool at once and closes the paywall', async
   page.openReview();
   assert.equal(page.data.paywall.available, true);
   assert.equal(page.data.paywall.message, '');
-  const bought = page.settlePaywall(() => pro.purchase());
+  const bought = page.unlockPro();
   assert.equal(page.data.paywall.busy, true);
   await bought;
   assert.equal(page.data.paywall, null);
@@ -4107,12 +4104,11 @@ test('NOIR PRO: a cancelled or failed payment keeps the paywall and the tools lo
   const pro = proStore({ provider });
   const { page } = setup(t, { pro });
   page.openRecords();
-  page.buyPro();
-  await new Promise((resolve) => setImmediate(resolve));
+  await page.unlockPro();
   assert.equal(page.data.paywall.busy, false);
   assert.equal(page.data.paywall.message, '');
   outcome = Object.assign(Error('declined'), { userMessage: '支付未完成，请稍后重试。' });
-  await page.settlePaywall(() => pro.purchase());
+  await page.unlockPro();
   assert.equal(page.data.paywall.message, '支付未完成，请稍后重试。');
   assert.equal(page.data.proLocks.records, true);
 });
@@ -4165,7 +4161,7 @@ test('NOIR PRO: records and the calculator send a locked reader back to the payw
   assert.equal(proStore({ unlocked: true }).locked('records'), false);
 });
 
-test('NOIR PRO: an earlier purchase found on WeChat restores itself silently when the paywall opens', async (t) => {
+test('NOIR PRO: the launch check unlocks silently, and 升级解锁 finds an earlier purchase without paying', async (t) => {
   let owned = false,
     checks = 0;
   const provider = {
@@ -4177,33 +4173,52 @@ test('NOIR PRO: an earlier purchase found on WeChat restores itself silently whe
       throw Error('not expected');
     },
   };
+  // Launch: the check answers while the paywall is open, which closes quietly.
+  const launched = proStore({ provider });
+  const first = setup(t, { pro: launched });
+  settleHand(first.page);
+  first.page.retryHand();
+  assert.equal(first.page.data.paywall.feature, 'retry');
+  assert.equal(checks, 0, 'opening the paywall does not ask the server');
+  owned = true;
+  await launched.refresh();
+  assert.equal(first.page.data.paywall, null);
+  assert.equal(
+    first.toasts.some((toast) => /完整版/.test(toast.title)),
+    false,
+    'a purchase found by the launch check unlocks silently',
+  );
+  first.page.retryHand();
+  assert.equal(first.page._controller.getGame().replayAttempt, 1);
+});
+
+test('NOIR PRO: 升级解锁 unlocks an earlier purchase without paying', async (t) => {
+  let checks = 0;
+  const provider = {
+    async entitlement() {
+      checks++;
+      return { unlocked: true };
+    },
+    async purchase() {
+      throw Error('not expected');
+    },
+  };
   const pro = proStore({ provider });
   const { page, toasts } = setup(t, { pro });
   settleHand(page);
-  // Bought on another phone: no tap on 恢复购买 is needed.
-  owned = true;
   page.retryHand();
-  assert.equal(page.data.paywall.feature, 'retry');
-  assert.equal(checks, 1, 'opening the paywall checks WeChat once');
-  await new Promise((resolve) => setImmediate(resolve));
+  await page.unlockPro();
+  assert.equal(checks, 1);
   assert.equal(page.data.paywall, null);
-  assert.equal(
-    toasts.some((toast) => /完整版/.test(toast.title)),
-    false,
-    'a restore found by the automatic check unlocks silently',
-  );
+  assert.equal(toasts.at(-1).title, '已解锁完整版');
   assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
-  page.retryHand();
-  assert.equal(page._controller.getGame().replayAttempt, 1);
 });
 
-test('NOIR PRO: the App checks the purchase at launch and again when shown after a minute', () => {
+test('NOIR PRO: the App checks the purchase once per launch, not on return', () => {
   const source = readFileSync(new URL('../../miniprogram/app.js', import.meta.url), 'utf8');
   let definition;
   let refreshes = 0;
-  let clock = 1_000_000;
   vm.runInNewContext(source, {
-    Date: { now: () => clock },
     wx: { getStorageSync: () => '', setStorageSync() {} },
     App: (value) => (definition = value),
     require: (name) =>
@@ -4221,11 +4236,7 @@ test('NOIR PRO: the App checks the purchase at launch and again when shown after
   const app = { ...definition };
   app.onLaunch();
   app.onShow();
-  assert.equal(refreshes, 1, 'launch checks once; its own onShow does not repeat it');
-  clock += 60_001;
+  app.onHide();
   app.onShow();
-  assert.equal(refreshes, 2);
-  clock += 1000;
-  app.onShow();
-  assert.equal(refreshes, 2);
+  assert.equal(refreshes, 1);
 });

@@ -66,7 +66,7 @@ try {
   await shot('02-paywall-retry');
   check('retry opens the paywall and leaves the hand as settled');
 
-  await (await page.$('#pro-buy-button')).tap();
+  await (await page.$('#pro-unlock-button')).tap();
   await wait('unavailable message', async () =>
     /暂未开通/.test((await table()).paywall?.message || ''),
   );

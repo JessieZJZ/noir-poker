@@ -1982,10 +1982,9 @@ module.exports = {
       this._proUnsubscribe = store.subscribe((proLocks) => {
         if (this._destroyed) return;
         this.setData({ proLocks });
-        if (!store.unlocked() || !this.data.paywall) return;
-        // A purchase found on the server closes this paywall silently; only a
-        // purchase made here shows a message (in settlePaywall).
-        this.setOverlay({ paywall: null });
+        // The launch check found a purchase while this paywall was open.
+        if (store.unlocked() && this.data.paywall && !this.data.paywall.busy)
+          this.setOverlay({ paywall: null });
       });
     this.setData({ proLocks: store.locks() });
   },
@@ -1997,15 +1996,13 @@ module.exports = {
   openPaywall(feature) {
     const store = proStore();
     if (!store || !store.locked(feature)) return;
-    // Check again while the player reads: an earlier purchase restores itself.
-    if (store.available()) store.refresh();
     const current = PRO_ITEMS.find(([id]) => id === feature) || PRO_ITEMS[0];
     this.setOverlay({
       paywall: {
         feature: current[0],
         title: `解锁「${current[1]}」`,
         price: PRO_PRICE,
-        copy: `一次购买 ${PRO_PRICE}，永久解锁以下全部练习工具。不是订阅，不会自动续费；同一微信号换设备后可恢复购买。`,
+        copy: `一次购买 ${PRO_PRICE}，永久解锁以下全部练习工具。不是订阅，不会自动续费；同一微信号在其他设备上也会自动解锁。`,
         items: PRO_ITEMS.map(([id, name, detail]) => ({
           id,
           name,
@@ -2015,7 +2012,7 @@ module.exports = {
         // A busted hero who does not buy can still play on in a new game.
         refill: current[0] === 'refill' && Boolean(this.data.needsRebuy),
         available: store.available(),
-        busy: store.purchasing(),
+        busy: store.busy(),
         message: store.available() ? '' : '支付暂未开通，敬请期待。',
       },
     });
@@ -2023,12 +2020,15 @@ module.exports = {
   closePaywall() {
     this.setOverlay({ paywall: null });
   },
-  async settlePaywall(request) {
-    if (!this.data.paywall || this.data.paywall.busy) return;
+  // 升级解锁: the store checks the purchase record first and only opens WeChat
+  // payment when there is none.
+  async unlockPro() {
+    const store = proStore();
+    if (!store || !this.data.paywall || this.data.paywall.busy) return;
     this.setData({ 'paywall.busy': true, 'paywall.message': '' });
     let result;
     try {
-      result = await request();
+      result = await store.unlock();
     } catch {
       result = { status: 'failed', message: '支付未完成，请稍后重试。' };
     }
@@ -2041,14 +2041,6 @@ module.exports = {
     }
     if (!this.data.paywall) return;
     this.setData({ 'paywall.busy': false, 'paywall.message': result.message || '' });
-  },
-  buyPro() {
-    const store = proStore();
-    if (store) this.settlePaywall(() => store.purchase());
-  },
-  restorePro() {
-    const store = proStore();
-    if (store) this.settlePaywall(() => store.restore());
   },
   // Without a refill the busted hero takes their place and a new game starts.
   declineRefill() {

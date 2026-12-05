@@ -1385,20 +1385,13 @@
       ><text wx:if="{{paywall.message}}" class="paywall-message">{{paywall.message}}</text
       ><button
         hover-class="none"
-        id="pro-buy-button"
+        id="pro-unlock-button"
         class="primary paywall-buy"
         disabled="{{paywall.busy}}"
-        bindtap="buyPro"
+        bindtap="unlockPro"
       >
-        {{paywall.busy ? '处理中…' : '解锁完整版 ' + paywall.price}}</button
+        {{paywall.busy ? '处理中…' : '升级解锁 ' + paywall.price}}</button
       ><view class="paywall-secondary"
-        ><button
-          hover-class="none"
-          id="pro-restore-button"
-          disabled="{{paywall.busy}}"
-          bindtap="restorePro"
-        >
-          恢复购买</button
         ><button
           wx:if="{{paywall.refill}}"
           hover-class="none"

@@ -16,15 +16,10 @@ App({
       loadSource: () => require.async('./music/source.js'),
     });
     // One store for every page: a purchase on the paywall unlocks the table,
-    // records and calculator at once.
+    // records and calculator at once. It asks the server once per launch.
     this.noirPro = pro.createWechatPro({
-      storage: {
-        getItem: (key) => wx.getStorageSync(key) || null,
-        setItem: (key, value) => wx.setStorageSync(key, value),
-      },
       provider: pro.createConfiguredProvider(wx, proConfig),
     });
-    this.noirProChecked = Date.now();
     this.noirPro.refresh();
   },
   onHide() {
@@ -33,13 +28,6 @@ App({
     this.noirStopSounds?.();
   },
   onShow() {
-    // A locked player returning to the mini program is checked again (at most
-    // every minute), so a purchase on another phone unlocks by itself. An
-    // unlocked device never calls the server again.
-    if (this.noirPro && Date.now() - (this.noirProChecked || 0) > 60000) {
-      this.noirProChecked = Date.now();
-      this.noirPro.refresh();
-    }
     this.noirMusic?.setActive(true);
     this.noirController?.show();
   },
