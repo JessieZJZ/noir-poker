@@ -9,51 +9,36 @@ const { PRODUCT, createNoirPro } = require('../../cloudfunctions/noirPro/handler
 const hex = (key, text) => createHmac('sha256', key).update(text).digest('hex');
 const config = { offerId: '1450000001', appKey: 'app-key', appSecret: 'secret', env: 0 };
 
-// An in-memory cloud database with the calls the handler uses.
+// An in-memory cloud database with the calls the handler uses. Collections
+// exist only once created, as in Cloud Development.
 function fakeDb() {
   const tables = new Map();
-  const table = (name) => (tables.has(name) || tables.set(name, new Map()), tables.get(name));
-  const db = {
+  const created = [];
+  return {
     tables,
-    command: { lt: (value) => ({ lt: value }) },
+    created,
+    async createCollection(name) {
+      created.push(name);
+      if (tables.has(name)) throw Error('exists');
+      tables.set(name, new Map());
+    },
     collection(name) {
-      const rows = table(name);
       return {
         doc: (id) => ({
           async get() {
-            if (!rows.has(id)) throw Error('not found');
-            return { data: { _id: id, ...rows.get(id) } };
+            const row = tables.get(name)?.get(id);
+            if (!row) throw Error('not found');
+            return { data: { _id: id, ...row } };
           },
           async set({ data }) {
-            rows.set(id, { ...data });
-          },
-          async update({ data }) {
-            if (!rows.has(id)) throw Error('not found');
-            rows.set(id, { ...rows.get(id), ...data });
+            if (!tables.has(name)) throw Error('no collection');
+            assert.equal(data._id, undefined, '_id is not written into a document');
+            tables.get(name).set(id, { ...data });
           },
         }),
-        where(filter) {
-          const matches = [...rows]
-            .filter(([, row]) =>
-              Object.entries(filter).every(([key, want]) =>
-                want && typeof want === 'object' ? row[key] < want.lt : row[key] === want,
-              ),
-            )
-            .map(([_id, row]) => ({ _id, ...row }));
-          const chain = {
-            orderBy: (key, direction) => (
-              matches.sort((a, b) => (direction === 'desc' ? b[key] - a[key] : a[key] - b[key])),
-              chain
-            ),
-            limit: (count) => (matches.splice(count), chain),
-            get: async () => ({ data: matches }),
-          };
-          return chain;
-        },
       };
     },
   };
-  return db;
 }
 
 // WeChat's APIs: login sessions, a stable token and the order ledger.
@@ -125,7 +110,10 @@ test('createOrder signs the exact signData with the AppKey and the session key',
   assert.equal(order.paySig, hex('app-key', `requestVirtualPayment&${order.signData}`));
   assert.equal(order.signature, hex('session-user-a', order.signData));
   assert.equal(order.mode, 'short_series_goods');
-  assert.equal(db.tables.get('noir_pro_orders').get(order.outTradeNo).openid, 'user-a');
+  // The function creates its one collection and records the order on the player.
+  assert.deepEqual(db.created, ['noir_pro_owners']);
+  assert.deepEqual(db.tables.get('noir_pro_owners').get('user-a').orders, [order.outTradeNo]);
+  assert.equal(db.tables.get('noir_pro_owners').get('user-a').unlocked, false);
   // The AppSecret goes only to WeChat's own login endpoint.
   assert.equal(wechat.calls[0].query.secret, 'secret');
   assert.equal(wechat.calls[0].query.appid, 'wx-app');
@@ -177,7 +165,7 @@ test('a delivery push unlocks only after WeChat confirms the paid order', async 
   // Paid at the wrong price never unlocks either.
   wechat.ledger.set(order.outTradeNo, { openid: 'user-a', status: 2, order_fee: 1 });
   await push(event);
-  assert.equal(db.tables.get('noir_pro_owners')?.get('user-a')?.unlocked, undefined);
+  assert.equal(db.tables.get('noir_pro_owners').get('user-a').unlocked, false);
   // Paid: the push unlocks, idempotently.
   wechat.ledger.set(order.outTradeNo, { openid: 'user-a', status: 2, order_fee: 499 });
   assert.deepEqual(await push(event), { ErrCode: 0, ErrMsg: 'success' });
@@ -208,7 +196,8 @@ test("a push naming someone else's order, or an unknown order, unlocks nobody", 
     OutTradeNo: order.outTradeNo,
   });
   await push({ Event: 'xpay_goods_deliver_notify', OpenId: 'user-b', OutTradeNo: 'NPnothing' });
-  assert.equal(db.tables.get('noir_pro_owners')?.size ?? 0, 0);
+  assert.equal(db.tables.get('noir_pro_owners').get('user-b'), undefined);
+  assert.equal(db.tables.get('noir_pro_owners').get('user-a').unlocked, false);
   // Nor can another user claim it by naming the order number.
   as('user-b');
   assert.deepEqual(await handle({ action: 'entitlement', outTradeNo: order.outTradeNo }), {
@@ -280,4 +269,66 @@ test('calls without a WeChat user are refused', async () => {
   const { handle, as } = setup();
   as('');
   assert.deepEqual(await handle({ action: 'entitlement' }), { error: 'NO_USER' });
+});
+
+test('restoring on a new phone finds the paid order among abandoned ones', async () => {
+  const { handle, wechat, db } = setup();
+  const make = () =>
+    handle({ action: 'createOrder', code: 'code-user-a', productId: 'noir_pro_unlock' });
+  const oldest = await make();
+  for (let i = 0; i < 6; i++) await make();
+  // Only the five newest order numbers are kept on the player.
+  const { orders } = db.tables.get('noir_pro_owners').get('user-a');
+  assert.equal(orders.length, 5);
+  assert.equal(orders.includes(oldest.outTradeNo), false);
+  // Newest first: one WeChat never saw (payment never opened), one cancelled,
+  // then the paid one, which restores the unlock.
+  wechat.ledger.set(orders[1], { openid: 'user-a', status: 6, order_fee: 499 });
+  wechat.ledger.set(orders[2], { openid: 'user-a', status: 4, order_fee: 499 });
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    assert.deepEqual(await handle({ action: 'entitlement' }), { unlocked: true });
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warnings.length, 1, 'the unknown order is skipped');
+  assert.equal(db.tables.get('noir_pro_owners').get('user-a').outTradeNo, orders[2]);
+});
+
+test('a second function instance reuses the existing collection', async () => {
+  const db = fakeDb();
+  const wechat = fakeWechat();
+  const make = () =>
+    createNoirPro({
+      db,
+      context: () => ({ OPENID: 'user-a', APPID: 'wx-app' }),
+      http: wechat.http,
+      config,
+      random: () => Math.random().toString(16).slice(2, 10),
+    });
+  await make()({ action: 'createOrder', code: 'code-user-a', productId: 'noir_pro_unlock' });
+  await make()({ action: 'createOrder', code: 'code-user-a', productId: 'noir_pro_unlock' });
+  assert.deepEqual(db.created, ['noir_pro_owners', 'noir_pro_owners']);
+  assert.equal(db.tables.get('noir_pro_owners').get('user-a').orders.length, 2);
+});
+
+test('a record a player writes from the mini program does not unlock', async () => {
+  const { handle, db } = setup();
+  await db.createCollection('noir_pro_owners');
+  // What the client SDK would store: it always adds the writer's _openid.
+  db.tables
+    .get('noir_pro_owners')
+    .set('user-a', { _openid: 'user-a', unlocked: true, orders: ['NPforged'] });
+  assert.deepEqual(await handle({ action: 'entitlement' }), { unlocked: false });
+  const order = await handle({
+    action: 'createOrder',
+    code: 'code-user-a',
+    productId: 'noir_pro_unlock',
+  });
+  assert.ok(order.signData, 'a real order is still offered');
+  // The function's own write replaces the forged record.
+  assert.deepEqual(db.tables.get('noir_pro_owners').get('user-a').orders, [order.outTradeNo]);
+  assert.equal('_openid' in db.tables.get('noir_pro_owners').get('user-a'), false);
 });

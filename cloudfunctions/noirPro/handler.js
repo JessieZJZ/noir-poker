@@ -19,8 +19,8 @@ const PRODUCT = Object.freeze({ id: 'noir_pro_unlock', price: 499 });
 // query_order status: 2 paid, 3 delivering, 4 delivered; 5 and 8 refunded.
 const OWNED_STATUS = new Set([2, 3, 4]);
 const REFUNDED_STATUS = new Set([5, 8]);
-const ORDERS = 'noir_pro_orders';
 const OWNERS = 'noir_pro_owners';
+const RECENT_ORDERS = 5;
 const API = 'https://api.weixin.qq.com';
 const OK = Object.freeze({ ErrCode: 0, ErrMsg: 'success' });
 
@@ -110,46 +110,66 @@ function createNoirPro({
     return result?.order || null;
   }
 
-  const owners = () => db.collection(OWNERS);
-  const orders = () => db.collection(ORDERS);
-  async function read(collection, id) {
+  // One record per player in a collection the function creates itself:
+  // { unlocked, outTradeNo (the owning order), orders (recent order numbers) }.
+  // WeChat can look up an order by number but cannot list what a player has
+  // bought, so restoring on a new phone needs this record.
+  let collectionReady = false;
+  async function ensureCollection() {
+    if (collectionReady) return;
     try {
-      return (await collection.doc(id).get()).data || null;
+      await db.createCollection(OWNERS);
+    } catch {
+      // Already there.
+    }
+    collectionReady = true;
+  }
+  // Documents written from a mini program carry _openid; this function's own
+  // writes never do. A record a player wrote for themselves is ignored, so the
+  // collection's permission setting is not what keeps the unlock honest.
+  async function readOwner(openid) {
+    try {
+      const record = (await db.collection(OWNERS).doc(openid).get()).data || null;
+      return record && !('_openid' in record) ? record : null;
     } catch {
       return null;
     }
   }
-  const owned = async (openid) => (await read(owners(), openid))?.unlocked === true;
+  async function writeOwner(openid, record) {
+    await ensureCollection();
+    const { _id, ...data } = record;
+    await db
+      .collection(OWNERS)
+      .doc(openid)
+      .set({ data: { ...data, updatedAt: now() } });
+  }
 
-  // Reconcile one of this user's orders with WeChat's record of it.
+  // Reconcile one of this player's orders with WeChat's record of it.
   async function reconcile(openid, outTradeNo) {
-    const order = await read(orders(), outTradeNo);
-    if (!order || order.openid !== openid) return null;
+    const owner = await readOwner(openid);
+    if (!owner?.orders?.includes(outTradeNo)) return null;
     const remote = await queryOrder(openid, outTradeNo);
     const status = Number(remote?.status);
-    const fields = { status, wxOrderId: remote?.wx_order_id || '', updatedAt: now() };
-    await orders().doc(outTradeNo).update({ data: fields });
     if (OWNED_STATUS.has(status) && Number(remote.order_fee) === PRODUCT.price) {
-      await owners()
-        .doc(openid)
-        .set({ data: { unlocked: true, outTradeNo, ...fields } });
+      if (!owner.unlocked || owner.outTradeNo !== outTradeNo)
+        await writeOwner(openid, {
+          ...owner,
+          unlocked: true,
+          outTradeNo,
+          wxOrderId: remote.wx_order_id || '',
+        });
       return true;
     }
-    if (REFUNDED_STATUS.has(status)) {
-      const owner = await read(owners(), openid);
-      // Only the refunded order revokes; a later, kept purchase stays.
-      if (owner?.outTradeNo === outTradeNo)
-        await owners()
-          .doc(openid)
-          .set({ data: { unlocked: false, outTradeNo, ...fields } });
-      return false;
-    }
-    return null;
+    // Only the refunded owning order revokes; a later, kept purchase stays.
+    if (REFUNDED_STATUS.has(status) && owner.unlocked && owner.outTradeNo === outTradeNo)
+      await writeOwner(openid, { ...owner, unlocked: false });
+    return REFUNDED_STATUS.has(status) ? false : null;
   }
 
   async function createOrder({ code, productId }, openid) {
     if (productId !== PRODUCT.id) return { error: 'UNKNOWN_PRODUCT' };
-    if (await owned(openid)) return { unlocked: true };
+    const owner = await readOwner(openid);
+    if (owner?.unlocked) return { unlocked: true };
     const login = await session(code);
     if (login.openid !== openid) return { error: 'SESSION_MISMATCH' };
     // 8–32 characters of letters and digits, never starting with "_".
@@ -164,9 +184,12 @@ function createNoirPro({
       outTradeNo,
       attach: 'noir-pro',
     });
-    await orders()
-      .doc(outTradeNo)
-      .set({ data: { openid, status: 0, createdAt: now(), updatedAt: now() } });
+    await writeOwner(openid, {
+      unlocked: false,
+      outTradeNo: '',
+      ...owner,
+      orders: [outTradeNo, ...(owner?.orders || [])].slice(0, RECENT_ORDERS),
+    });
     return {
       signData,
       paySig: paySig('requestVirtualPayment', signData, config.appKey),
@@ -176,19 +199,19 @@ function createNoirPro({
     };
   }
 
-  // The named order, or (restoring after a lost push) the newest open ones.
+  // The named order, or (restoring after a lost push) the recent ones.
   async function entitlement({ outTradeNo }, openid) {
-    if (await owned(openid)) return { unlocked: true };
-    let pending = outTradeNo ? [outTradeNo] : [];
-    if (!pending.length) {
-      const open = await orders()
-        .where({ openid, status: db.command.lt(2) })
-        .orderBy('createdAt', 'desc')
-        .limit(3)
-        .get();
-      pending = open.data.map((row) => row._id);
+    const owner = await readOwner(openid);
+    if (owner?.unlocked) return { unlocked: true };
+    const pending = outTradeNo ? [outTradeNo] : owner?.orders || [];
+    for (const id of pending) {
+      try {
+        if (await reconcile(openid, id)) return { unlocked: true };
+      } catch (error) {
+        // An order whose payment never started may be unknown to WeChat.
+        console.warn('NOIR PRO order not checked', id, error.message);
+      }
     }
-    for (const id of pending) if (await reconcile(openid, id)) return { unlocked: true };
     return { unlocked: false };
   }
 
