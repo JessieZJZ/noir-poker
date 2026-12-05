@@ -8,6 +8,7 @@ import {
   createWechatPro,
   createVirtualPaymentProvider,
   createConfiguredProvider,
+  wechatTooOldForIos,
 } from '../../src/platform/wechat-pro.js';
 
 const memory = (entries = []) => {
@@ -229,4 +230,32 @@ test('the configured server is a cloud function, an HTTPS endpoint, or nothing',
   assert.equal(requests[0].url, 'https://pay.example/noir/entitlement');
   assert.equal(requests[0].method, 'POST');
   await assert.rejects(server.entitlement(), /HTTP 500/);
+});
+
+test('virtual payment skips paying for an owned unlock and needs WeChat 8.0.68 on iOS', async () => {
+  const owned = fakeWx();
+  const provider = createVirtualPaymentProvider({
+    wx: owned,
+    call: async () => ({ unlocked: true }),
+  });
+  assert.deepEqual(await provider.purchase(PRO_PRODUCT), { status: 'paid', outTradeNo: '' });
+  assert.equal(owned.calls.length, 0, 'no payment sheet');
+  const device = (platform, version) =>
+    Object.assign(fakeWx(), {
+      getDeviceInfo: () => ({ platform }),
+      getAppBaseInfo: () => ({ version }),
+    });
+  assert.equal(wechatTooOldForIos(device('ios', '8.0.67')), true);
+  assert.equal(wechatTooOldForIos(device('ios', '8.0.68')), false);
+  assert.equal(wechatTooOldForIos(device('ios', '8.1.0')), false);
+  assert.equal(wechatTooOldForIos(device('ios', '7.9.99')), true);
+  assert.equal(wechatTooOldForIos(device('android', '8.0.1')), false);
+  assert.equal(wechatTooOldForIos(device('devtools', '')), false);
+  const old = createVirtualPaymentProvider({
+    wx: device('ios', '8.0.50'),
+    call: async () => assert.fail('no order for an old WeChat'),
+  });
+  await assert.rejects(old.purchase(PRO_PRODUCT), {
+    userMessage: '当前微信版本不支持购买，请升级微信后重试。',
+  });
 });

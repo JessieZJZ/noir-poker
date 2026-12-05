@@ -155,7 +155,26 @@ export function createWechatPro({
 // fresh wx.login code, from which the server finds the user's openid and
 // session_key.
 //   createOrder { code, productId } -> { signData, paySig, signature, mode?, outTradeNo }
+//                                    or { unlocked: true } when already owned
 //   entitlement { code, outTradeNo? } -> { unlocked }
+// iOS pays through Apple and needs WeChat 8.0.68 or later.
+export const IOS_MIN_WECHAT = [8, 0, 68];
+export function wechatTooOldForIos(wx) {
+  let platform = '',
+    version = '';
+  try {
+    platform = (wx.getDeviceInfo?.() || wx.getSystemInfoSync?.() || {}).platform || '';
+    version = (wx.getAppBaseInfo?.() || wx.getSystemInfoSync?.() || {}).version || '';
+  } catch {
+    return false;
+  }
+  if (platform !== 'ios' || !version) return false;
+  const current = version.split('.').map(Number);
+  for (let i = 0; i < IOS_MIN_WECHAT.length; i++) {
+    if ((current[i] || 0) !== IOS_MIN_WECHAT[i]) return (current[i] || 0) < IOS_MIN_WECHAT[i];
+  }
+  return false;
+}
 export function createVirtualPaymentProvider({ wx, call }) {
   const promised = (method, options = {}) =>
     new Promise((resolve, reject) => wx[method]({ ...options, success: resolve, fail: reject }));
@@ -165,11 +184,13 @@ export function createVirtualPaymentProvider({ wx, call }) {
       return call('entitlement', { code: await login(), outTradeNo: order?.outTradeNo || '' });
     },
     async purchase(product) {
-      if (typeof wx.requestVirtualPayment !== 'function')
+      if (typeof wx.requestVirtualPayment !== 'function' || wechatTooOldForIos(wx))
         throw Object.assign(Error('requestVirtualPayment unavailable'), {
           userMessage: '当前微信版本不支持购买，请升级微信后重试。',
         });
       const order = await call('createOrder', { code: await login(), productId: product.id });
+      // Already bought on this WeChat account: nothing to pay.
+      if (order?.unlocked === true) return { status: 'paid', outTradeNo: '' };
       if (!order?.signData || !order.paySig || !order.signature)
         throw Object.assign(Error('order was not signed'), {
           userMessage: '下单失败，请稍后重试。',
