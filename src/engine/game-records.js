@@ -6,6 +6,7 @@ import {
 } from './poker.js';
 import { migrateCharacterState } from './character-state.js';
 import { sameStakes, validateStakes } from './stakes.js';
+import { holeCardCount, sanitizeVariant, variantOf } from './variants.js';
 import { blindLevels, finalTableSeats, previousBlindLevels } from './blind-levels.js';
 
 export const GAME_RECORDS_KEY = 'noir-game-records-v1';
@@ -111,8 +112,12 @@ function matchesRecordedBlinds(stakes, playerCount, blinds, index) {
     return bigBlind <= oldCap && matches({ smallBlind: stakes.smallBlind * multiple, bigBlind }, i);
   });
 }
-function gameShape(game, stakes, playerCount, phase) {
+// Records saved before variants were Hold'em; each session keeps one variant.
+const sessionVariant = (session) => sanitizeVariant(session?.variant);
+function gameShape(game, stakes, playerCount, phase, variant = 'holdem') {
   assert(object(game) && !hasDeck(game) && game.phase === phase);
+  assert(variantOf(game) === sanitizeVariant(variant));
+  const holes = holeCardCount(variant);
   assert(sameStakes(validateStakes(game.stakes), stakes));
   // Each hand keeps the blind level it was dealt at; older records predate
   // levels and always sit at the first one.
@@ -152,11 +157,12 @@ function gameShape(game, stakes, playerCount, phase) {
     assert(object(player.botStats));
     for (const key of ['hands', 'vpip', 'pfr', 'postActions', 'postRaises', 'postCalls'])
       assert(integer(player.botStats[key]));
-    cards(player.hole, 2);
+    cards(player.hole, holes);
+    assert(typeof (player.squid ?? false) === 'boolean');
     // Seats eliminated in an earlier hand hold no cards; this hand's busts still do.
     assert(
       phase === 'done'
-        ? player.hole.length === 2 || (player.out && player.hole.length === 0)
+        ? player.hole.length === holes || (player.out && player.hole.length === 0)
         : player.hole.length === 0,
     );
   }
@@ -245,8 +251,8 @@ function gameShape(game, stakes, playerCount, phase) {
     );
     for (const decision of game.decisions) {
       assert(object(decision) && decision.hand === game.hand);
-      cards(decision.hole, 2);
-      assert(decision.hole.length === 2);
+      cards(decision.hole, holes);
+      assert(decision.hole.length === holes);
       cards(decision.board);
       assert(Array.isArray(decision.players) && decision.players.length === playerCount);
       assert(
@@ -293,8 +299,8 @@ function gameShape(game, stakes, playerCount, phase) {
           object(decision.trace.view),
       );
       const view = decision.trace.view;
-      cards(view.hole, 2);
-      assert(view.hole.length === 2);
+      cards(view.hole, holes);
+      assert(view.hole.length === holes);
       cards(view.board);
       assert(Array.isArray(view.history));
       view.history.forEach(publicAction);
@@ -324,7 +330,7 @@ const validOver = (over) =>
     (over.championId === null || integer(over.championId)));
 function validateSnapshot(attempt, snapshot, session) {
   const stakes = validateStakes(session.stakes);
-  gameShape(snapshot, stakes, session.playerCount, 'done');
+  gameShape(snapshot, stakes, session.playerCount, 'done', sessionVariant(session));
   assert(
     snapshot.hand === attempt.hand &&
       (snapshot.replayAttempt || 0) === attempt.attempt &&
@@ -355,6 +361,7 @@ function validateState(value) {
       timestamp(session.startedAt) && (session.endedAt === null || timestamp(session.endedAt)),
     );
     const stakes = validateStakes(session.stakes);
+    assert(session.variant === undefined || sanitizeVariant(session.variant) === session.variant);
     assert(integer(session.playerCount, 5) && session.playerCount <= 9);
     assert(Array.isArray(session.attempts));
     const positions = new Set();
@@ -372,8 +379,8 @@ function validateState(value) {
       assert(
         timestamp(attempt.startedAt) && (attempt.endedAt === null || timestamp(attempt.endedAt)),
       );
-      cards(attempt.hole, 2);
-      assert(attempt.hole.length === 2);
+      cards(attempt.hole, holeCardCount(sessionVariant(session)));
+      assert(attempt.hole.length === holeCardCount(sessionVariant(session)));
       // Hands saved before blind levels carry no level; they used the start.
       assert(
         attempt.blinds === undefined ||
@@ -398,7 +405,13 @@ function validateState(value) {
   assert(value.currentId === null || (current && current.endedAt === null));
   if (value.checkpoint !== null) {
     assert(current);
-    gameShape(value.checkpoint, current.stakes, current.playerCount, 'idle');
+    gameShape(
+      value.checkpoint,
+      current.stakes,
+      current.playerCount,
+      'idle',
+      sessionVariant(current),
+    );
   }
   const playing = value.sessions.flatMap((session) =>
     session.attempts.filter((a) => a.status === 'playing'),
@@ -408,7 +421,13 @@ function validateState(value) {
     assert(object(value.active) && current && value.active.sessionId === current.id);
     const attempt = current.attempts.find((row) => row.id === value.active.attemptId);
     assert(attempt?.status === 'playing' && playing.length === 1 && !attempt.superseded);
-    gameShape(value.active.baseline, current.stakes, current.playerCount, 'idle');
+    gameShape(
+      value.active.baseline,
+      current.stakes,
+      current.playerCount,
+      'idle',
+      sessionVariant(current),
+    );
     assert(value.active.baseline.hand === attempt.hand);
   }
   return value;
@@ -416,7 +435,7 @@ function validateState(value) {
 // Recovery carries only settled bankrolls or the active attempt's post-refill,
 // pre-blind bankrolls. No original deal, opponent cards or future deck survives.
 function checkpoint(game, beforeAttempt = false) {
-  const restored = newGame(game.players.length, game.stakes);
+  const restored = newGame(game.players.length, game.stakes, { variant: variantOf(game) });
   restored.hand = game.hand;
   restored.dealer = game.dealer;
   restored.stats = copy(game.stats);
@@ -429,6 +448,7 @@ function checkpoint(game, beforeAttempt = false) {
     'finalTable',
     'smallBlind',
     'bigBlind',
+    'squidRound',
   ])
     if (game[key] !== undefined) restored[key] = game[key];
   restored.over = game.over ? copy(game.over) : null;
@@ -501,6 +521,7 @@ export function createGameRecords({
       !session ||
       session.playerCount !== game.players.length ||
       !sameStakes(session.stakes, game.stakes) ||
+      sessionVariant(session) !== variantOf(game) ||
       (!(game.replayAttempt || 0) && session.attempts.some((attempt) => attempt.hand >= game.hand))
     );
   }
@@ -641,7 +662,8 @@ export function createGameRecords({
         existing?.hand === game.hand &&
         existing.attempt === attemptNumber &&
         session.playerCount === game.players.length &&
-        sameStakes(session.stakes, game.stakes)
+        sameStakes(session.stakes, game.stakes) &&
+        sessionVariant(session) === variantOf(game)
       )
         return copy(existing);
       const fresh = needsSession(game, newSession);
@@ -655,6 +677,7 @@ export function createGameRecords({
           endedAt: null,
           stakes: validateStakes(game.stakes),
           playerCount: game.players.length,
+          ...(variantOf(game) === 'holdem' ? {} : { variant: variantOf(game) }),
           attempts: [],
         };
         state.sessions.push(next);
@@ -722,7 +745,8 @@ export function createGameRecords({
         attempt.hand !== game.hand ||
         attempt.attempt !== (game.replayAttempt || 0) ||
         current().playerCount !== game.players.length ||
-        !sameStakes(current().stakes, game.stakes)
+        !sameStakes(current().stakes, game.stakes) ||
+        sessionVariant(current()) !== variantOf(game)
       )
         return null;
       attempt.status = 'completed';
@@ -786,6 +810,7 @@ export function createGameRecords({
             endedAt: session.endedAt,
             stakes: session.stakes,
             playerCount: session.playerCount,
+            variant: sessionVariant(session),
             result: sessionResult(session),
             profit: counted.reduce((sum, a) => sum + a.profit, 0),
             wins: counted.filter((a) => a.wonPot).length,

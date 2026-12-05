@@ -3,7 +3,7 @@ import { createWinRatePage } from './win-rate.js';
 // Every menu choice takes a turn in the label, in menu order, and the slot keeps
 // the widest one's width while it rolls downward. Hover, keyboard focus, an open
 // menu and reduced motion stop the rotation.
-export function createGuideMenu({ onRecords, onTutorial }) {
+export function createGuideMenu({ onRecords, onTutorial, winRateGame = () => undefined }) {
   const trigger = document.querySelector('#rules-button');
   const menu = document.querySelector('#guide-menu');
   const wrapper = trigger.closest('.guide-menu');
@@ -145,7 +145,7 @@ export function createGuideMenu({ onRecords, onTutorial }) {
   });
   on(document.querySelector('#win-rate-menu-item'), 'click', () => {
     close();
-    winRate.open();
+    winRate.open(winRateGame());
   });
   on(document, 'visibilitychange', updateRotation);
   on(document, 'noir:locale-changed', finishAnimation);

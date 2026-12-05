@@ -89,6 +89,7 @@ export function createGameRecordsView({
   onReturnGame,
   onTutorial,
   toast,
+  winRateGame,
 }) {
   const liveMain = document.querySelector('main.main'),
     page = document.querySelector('#records-page'),
@@ -198,6 +199,7 @@ export function createGameRecordsView({
 
   const navigation = createRecordsNavigation({ window, show: showRoute }),
     guideMenu = createGuideMenu({
+      winRateGame,
       onRecords: () => navigate({ page: 'list' }),
       // The tutorial plays on the live table, so a records visit ends first.
       onTutorial() {

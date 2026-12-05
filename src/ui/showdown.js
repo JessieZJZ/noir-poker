@@ -1,5 +1,5 @@
 import { getLocale, formatChips, setLocalizedHTML, setLocalizedText } from '../i18n/index.js';
-import { evaluate, rankText } from '../engine/poker.js';
+import { handFor, rankText } from '../engine/poker.js';
 import { actorIdentity } from '../engine/player-identity.js';
 const escape = (value) =>
   String(value)
@@ -20,7 +20,7 @@ export const HAND_MOTIONS = [
   'straight-flush',
 ];
 function handScene(g, p) {
-  const rank = evaluate([...p.hole, ...g.board]),
+  const rank = handFor(g, p),
     category = rank.score[0],
     royal = category === 8 && rank.score[1] === 14;
   const counts = new Map();

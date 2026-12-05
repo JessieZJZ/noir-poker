@@ -299,7 +299,10 @@ module.exports = {
               arriving:
                 animate && (arriving || (!changedDeal && Boolean(before?.cards[index]?.arriving))),
             })),
-            backCards: (view.waitingForSeat ? [] : [0, 1]).map((index) => ({
+            backCards: (view.waitingForSeat
+              ? []
+              : Array.from({ length: view.holeCount || 2 }, (_, index) => index)
+            ).map((index) => ({
               key: `${dealKey}:${index}`,
               delay: seat.id * 65 + index * 140,
               arriving:
@@ -314,7 +317,8 @@ module.exports = {
           raiseControl: this.controlForRaise(view),
           raiseDragging: Boolean(this._raiseGesture),
           tableReady:
-            (view.waitingForSeat || view.heroCards.length === 2) && view.seats.length >= 4,
+            (view.waitingForSeat || view.heroCards.length === (view.holeCount || 2)) &&
+            view.seats.length >= 4,
           finishing:
             view.done || view.hand !== this.data.hand || view.replay !== this.data.replay
               ? false
@@ -1343,26 +1347,33 @@ module.exports = {
     const field = event.currentTarget.dataset.field;
     const id = event.currentTarget.dataset.id;
     const options =
-      field === 'count'
-        ? this.data.countOptions.map((n) => n + ' 人')
-        : field === 'emotion'
-          ? this.data.emotionOptions
-          : field === 'seat'
-            ? this.data.profiles.map((p) => p.short)
-            : this.data.opponentOptions;
+      field === 'variant'
+        ? this.data.variantOptions
+        : field === 'count'
+          ? this.data.countOptions.map((n) => n + ' 人')
+          : field === 'emotion'
+            ? this.data.emotionOptions
+            : field === 'seat'
+              ? this.data.profiles.map((p) => p.short)
+              : this.data.opponentOptions;
     const index =
-      field === 'count'
-        ? this.data.countIndex
-        : field === 'emotion'
-          ? this.data.emotionIndex
-          : field === 'seat'
-            ? this.data.seatSettings.find((s) => s.id === Number(id)).profileIndex
-            : this.data.opponentFilter;
+      field === 'variant'
+        ? this.data.variantIndex
+        : field === 'count'
+          ? this.data.countIndex
+          : field === 'emotion'
+            ? this.data.emotionIndex
+            : field === 'seat'
+              ? this.data.seatSettings.find((s) => s.id === Number(id)).profileIndex
+              : this.data.opponentFilter;
     const ticket = (this._selectEpoch = (this._selectEpoch || 0) + 1);
     const open = (rect) => {
       if (!rect || ticket !== this._selectEpoch || this._hidden || this._destroyed) return;
       const rowHeight = 36;
-      const width = Math.min(220, Math.max(rect.width, field === 'seat' ? 180 : 110));
+      const width = Math.min(
+        220,
+        Math.max(rect.width, field === 'seat' ? 180 : field === 'variant' ? 160 : 110),
+      );
       const height = Math.min(options.length * rowHeight + 8, 260);
       const bottomLimit = this.data.windowHeight - this.data.bottomInset - 8;
       const below = Math.max(0, bottomLimit - rect.bottom - 4);
@@ -1404,14 +1415,23 @@ module.exports = {
     this.closeSelect();
     const next = { detail: { value }, currentTarget: { dataset: { id } } };
     return this[
-      field === 'count'
-        ? 'changeCount'
-        : field === 'emotion'
-          ? 'changeEmotion'
-          : field === 'seat'
-            ? 'changeSeat'
-            : 'changeOpponentFilter'
+      field === 'variant'
+        ? 'changeVariant'
+        : field === 'count'
+          ? 'changeCount'
+          : field === 'emotion'
+            ? 'changeEmotion'
+            : field === 'seat'
+              ? 'changeSeat'
+              : 'changeOpponentFilter'
     ](next);
+  },
+  changeVariant(event) {
+    this.call(
+      'setPreference',
+      'variant',
+      ['holdem', 'omaha', 'squid'][Number(event.detail.value)] || 'holdem',
+    );
   },
   changeCount(event) {
     this.call('setPreference', 'playerCount', this.data.countOptions[Number(event.detail.value)]);

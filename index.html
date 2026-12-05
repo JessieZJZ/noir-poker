@@ -188,6 +188,7 @@
                 </section>
               </div>
               <span id="blind-progress" class="blind-progress" hidden></span>
+              <span id="squid-status" class="squid-status" hidden></span>
             </div>
           </div>
           <div class="table-viewport" aria-label="牌桌">
@@ -260,7 +261,15 @@
                   <div class="hero-identity">
                     <strong
                       ><span class="hero-you">你</span>
-                      <span id="hero-position" class="position-badge">BTN</span></strong
+                      <span id="hero-position" class="position-badge">BTN</span
+                      ><i
+                        id="hero-squid"
+                        class="squid-badge hero-squid-badge"
+                        role="img"
+                        aria-label="你已有鱿鱼"
+                        title="已有鱿鱼"
+                        hidden
+                      ></i></strong
                     ><span class="hero-stack" id="hero-stack">20K</span>
                   </div>
                   <div class="hero-action-slot">
@@ -321,6 +330,7 @@
                     step="100"
                     aria-label="加注总额"
                   />
+                  <p id="limit-note" class="limit-note" hidden></p>
                   <div class="bet-presets">
                     <button disabled data-preset="min">最小</button
                     ><button disabled data-preset="half">½ 底池</button
@@ -527,6 +537,20 @@
         </section>
         <section class="table-preferences settings-module" aria-label="牌桌设置">
           <h3>牌桌</h3>
+          <div class="settings-row variant-setting-row">
+            <div>
+              <label for="game-variant">玩法</label>
+              <p id="variant-description" class="setting-description">
+                每人 2 张底牌，与公共牌任选五张；下注不设上限。
+              </p>
+            </div>
+            <select id="game-variant" aria-label="玩法">
+              <option value="holdem" selected>无限注德州</option>
+              <option value="omaha">底池限注奥马哈</option>
+              <option value="squid">有限鱿鱼</option>
+            </select>
+          </div>
+          <p id="variant-change-note" class="table-change-note" role="status" hidden></p>
           <div class="settings-row">
             <label for="player-count">牌桌人数</label>
             <select id="player-count" aria-label="牌桌人数">
@@ -1034,6 +1058,10 @@
         <h3>6. 设置适合自己的练习桌</h3>
         <div class="rules-grid">
           <p>
+            <b>玩法</b>可选无限注德州、底池限注奥马哈和有限鱿鱼。下一手开始新的一局，筹码恢复为 100
+            BB，练习统计重新开始。
+          </p>
+          <p>
             <b>牌桌人数</b>在顶部设置中选择 5–9 人。下一手换桌，筹码恢复为 100
             BB，练习统计重新开始。
           </p>
@@ -1050,6 +1078,25 @@
         <p>
           牌桌提示提供当前阶段的简短练习提醒。宽屏在右侧提示卡上开关；窄屏在设置中开关，提醒出现在牌桌左上方，可左右滑动阅读，几秒后收起。声音也可在设置中开关。所有设置保存在此设备，重打保留原来的对手风格与情绪。
         </p>
+        <details id="variant-rules">
+          <summary>奥马哈与有限鱿鱼</summary>
+          <p>
+            <b>底池限注奥马哈</b>：每人 4 张底牌，摊牌时必须恰好用 2 张底牌和 3
+            张公共牌组成五张牌，不能只用 1 张或 3
+            张底牌。牌型大小与德州相同。每次最多加注到跟注后的底池，所以“全下”快捷项改为“最大”。
+          </p>
+          <p>
+            <b>有限鱿鱼</b>：下注采用有限注德州，翻牌前和翻牌每次下注或加注固定 1
+            个大盲，转牌和河牌固定 2 个大盲，每轮最多 4 注（翻牌前的大盲算第 1
+            注）。每手赢得底池（含平分）的玩家，若还没有鱿鱼就得到 1 只，每人最多 1 只。场上只剩 1
+            位玩家没有鱿鱼时本轮结束：这位玩家向其余每位玩家各支付 2
+            个大盲，然后鱿鱼清零开始新一轮；筹码不够时把剩余筹码平分。剩余不足 3
+            人时鱿鱼暂停，本轮作废。
+          </p>
+          <p>
+            这两种玩法的复盘采用简化分析：每位对手的底牌按随机手牌估计胜率，再与跟注价格比较，不模拟后续下注；鱿鱼支付不计入复盘。
+          </p>
+        </details>
         <details open>
           <summary>认识训练风格</summary>
           <p>
@@ -1296,6 +1343,10 @@
         </button>
       </div>
       <div class="win-rate-dock">
+        <div class="win-rate-game" role="radiogroup" aria-label="玩法">
+          <button type="button" role="radio" data-game="holdem" aria-checked="true">德州</button
+          ><button type="button" role="radio" data-game="omaha" aria-checked="false">奥马哈</button>
+        </div>
         <section class="win-rate-felt" aria-label="公共牌">
           <div id="win-rate-board"></div>
         </section>

@@ -142,9 +142,16 @@ Page({
     hasOuts: false,
     status: 'idle',
     statusText: '',
+    game: 'holdem',
+    games: [
+      { id: 'holdem', label: '德州' },
+      { id: 'omaha', label: '奥马哈' },
+    ],
   },
-  onLoad() {
+  onLoad(query) {
     this._session = createWinRateSession({ onChange: () => this.sync() });
+    // The table's Omaha game opens the calculator with four-card hands.
+    if (query?.game === 'omaha') this._session.setGame('omaha');
     this.updateWindow();
     this.setData({ deck: pickerDeck() });
     this.sync();
@@ -210,6 +217,7 @@ Page({
       hasOuts: view.players.some((player) => player.result?.outs),
       status: view.status,
       statusText: statusText(view),
+      game: view.game,
     });
     if (Object.keys(patch).length)
       this.setData(patch, view.target ? () => this.revealTarget() : undefined);
@@ -244,6 +252,9 @@ Page({
     // One Back, one step: the landscape edge fallback must not also leave.
     this.cancelEdgeBack();
     this.closePicker();
+  },
+  chooseGame(event) {
+    this._session.setGame(event.currentTarget.dataset.game);
   },
   addOpponent() {
     this._session.addOpponent();

@@ -1,4 +1,5 @@
 import { compactChips } from '../engine/chip-format.js';
+import { explainOmahaOpponent } from './variant-review.js';
 import { deckOfCards, evaluate, rankText } from '../engine/poker.js';
 import { actionLabel } from '../engine/action-labels.js';
 import { MOOD_LABELS } from '../engine/bot-profiles.js';
@@ -330,6 +331,7 @@ function committedOpenReason(t, subject, hand) {
 }
 
 export function explainOpponent(record, identities = []) {
+  if (record.trace?.variant === 'omaha') return explainOmahaOpponent(record, identities);
   const t = record.trace,
     v = {
       ...t.view,

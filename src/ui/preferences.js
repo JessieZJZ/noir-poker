@@ -1,4 +1,5 @@
 import { sanitizeStakes } from '../engine/stakes.js';
+import { sanitizeVariant } from '../engine/variants.js';
 import { preferenceStorage } from '../platform/storage.js';
 
 const STORAGE_KEY = 'noir-table-v1';
@@ -13,6 +14,7 @@ function tablePreferences(value) {
     difficulty: ['easy', 'normal', 'hard'].includes(value?.difficulty)
       ? value.difficulty
       : 'normal',
+    variant: sanitizeVariant(value?.variant),
   };
 }
 

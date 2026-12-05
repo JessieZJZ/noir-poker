@@ -46,7 +46,7 @@ import {
   planBotTurn,
   executeBotTurn,
   isBotTurnCurrent,
-  evaluate,
+  handFor,
   rankText,
   seatPosition,
   restartHand,
@@ -60,6 +60,14 @@ import {
   exportPlayerObservations,
 } from '../engine/poker.js';
 import { sanitizePlayerObservationProfile } from '../engine/public-observations.js';
+import {
+  sanitizeVariant,
+  variantOf,
+  tableSizeLabel,
+  VARIANT_NAMES,
+  VARIANT_DESCRIPTIONS,
+} from '../engine/variants.js';
+import { squidActive } from '../engine/poker.js';
 import { isPremiumStart } from '../engine/starting-hands.js';
 import { standingLabel, standingClass } from '../engine/game-records.js';
 import { recordSnapshots } from '../platform/record-snapshots.js';
@@ -199,10 +207,24 @@ document.addEventListener('noir:exit-prompt', (event) =>
 );
 let requestedCount = tablePreferences.playerCount;
 let requestedStakes = tablePreferences.stakes;
+let requestedVariant = tablePreferences.variant;
+function savePreferences() {
+  saveTablePreferences({
+    playerCount: requestedCount,
+    difficulty: game.difficulty,
+    stakes: requestedStakes,
+    variant: requestedVariant,
+  });
+}
+// Count, stakes or variant changes start a new game at the next hand.
+const tableChangePending = () =>
+  requestedCount !== game.players.length ||
+  !sameStakes(requestedStakes, game.stakes) ||
+  requestedVariant !== variantOf(game);
 let stakesError = '',
   editingSmallBlind = false;
 let game = playerObservations.restore(
-    gameRecords.resume() || newGame(requestedCount, requestedStakes),
+    gameRecords.resume() || newGame(requestedCount, requestedStakes, { variant: requestedVariant }),
   ),
   timer = null,
   botWait = null,
@@ -224,6 +246,7 @@ let tutorial = null,
   tutorialReturn = null;
 game.difficulty = tablePreferences.difficulty;
 $('#player-count').value = String(requestedCount);
+$('#game-variant').value = requestedVariant;
 try {
   ({ sound, music, vibration } = loadFeedbackPreferences(preferenceStorage));
   hints = preferenceStorage.getItem('noir-hints') !== 'false';
@@ -266,6 +289,8 @@ const recordsView = createGameRecordsView({
   toast: showToast,
   onReturnGame: () => playViewport.update(game, game.phase === 'done'),
   onTutorial: enterTutorial,
+  // An Omaha table opens the calculator with four-card hands.
+  winRateGame: () => (variantOf(game) === 'omaha' ? 'omaha' : undefined),
   openPots: (snapshot) => {
     selectedPotSnapshot = snapshot;
     renderPotDetails(currentPots(snapshot), snapshot);
@@ -563,7 +588,9 @@ function render({ presentationOnly = false } = {}) {
     'has-full-player-names',
     game.players.slice(1).some((p) => ['knox', 'theo', 'finn'].includes(p.botProfile)),
   );
-  setLocalizedText($('#table-size-label'), count + ' 人无限注');
+  setLocalizedText($('#table-size-label'), tableSizeLabel(count, variantOf(game)));
+  $('#arena').dataset.variant = variantOf(game);
+  renderSquidStatus();
   setLocalizedText($('#blind-values'), `${format(game.smallBlind)} / ${format(game.bigBlind)}`);
   const progress = blindProgressText(game, format);
   $('#blind-progress').hidden = !progress;
@@ -579,7 +606,7 @@ function render({ presentationOnly = false } = {}) {
     boardChanged = displayBoard.length > lastBoard;
   const heroBest =
     game.showdown && !hero.folded
-      ? new Set(evaluate([...hero.hole, ...game.board]).cards.map((c) => c.key))
+      ? new Set(handFor(game, hero).cards.map((c) => c.key))
       : new Set();
   setLocalizedText($('#hand-number'), waiting ? '—' : String(game.hand).padStart(2, '0'));
   setLocalizedText($('#session-number-label'), `第 ${gameRecords.sessionNumber()} 局`);
@@ -648,7 +675,14 @@ function render({ presentationOnly = false } = {}) {
     [...heroCards.children].forEach((node, i) =>
       node.classList.toggle('best-card', heroBest.has(hero.hole[i].key)),
     );
-  if (newHand && !noticeHolding && !tutorial && game.phase !== 'done' && isPremiumStart(hero.hole))
+  if (
+    newHand &&
+    !noticeHolding &&
+    !tutorial &&
+    game.phase !== 'done' &&
+    hero.hole.length === 2 &&
+    isPremiumStart(hero.hole)
+  )
     effects.premiumStart($('.hero-cards-wrap'));
   $('.hero-name').classList.toggle('is-champion', crowned === 0);
   $('#hero-trophy-slot').innerHTML =
@@ -672,9 +706,7 @@ function render({ presentationOnly = false } = {}) {
   setLocalizedHTML(
     heroRank,
     (heroWinner ? winnerIcon : '') +
-      (showHeroRank
-        ? (hero.folded ? '已弃牌 · ' : '') + evaluate([...hero.hole, ...game.board]).label
-        : '获胜'),
+      (showHeroRank ? (hero.folded ? '已弃牌 · ' : '') + handFor(game, hero).label : '获胜'),
   );
   heroRank.classList.toggle('rank-winner', !!heroWinner);
   heroRank.classList.toggle('winner-indicator', !!heroWinner);
@@ -848,6 +880,17 @@ function render({ presentationOnly = false } = {}) {
   syncTurnAttention();
   $('#turn-prompt').hidden = !canAct;
   for (const b of [$('#fold-button'), $('#call-button')]) b.disabled = !canAct;
+  const fixedLimit = legal.betting === 'limit' || (!legal.enabled && variantOf(game) === 'squid');
+  $('.bet-controls').classList.toggle('is-fixed-limit', fixedLimit);
+  $('#limit-note').hidden = !fixedLimit;
+  if (fixedLimit)
+    setLocalizedText(
+      $('#limit-note'),
+      legal.enabled && legal.betsCapped
+        ? `有限注：本轮已达 4 注上限，只能跟注或弃牌`
+        : `有限注：每次下注或加注固定 ${format(game.street >= 2 ? game.bigBlind * 2 : game.bigBlind)} · 本轮已有 ${game.streetBets || 0} / 4 注`,
+    );
+  setLocalizedText($('[data-preset="all"]'), variantOf(game) === 'omaha' ? '最大' : '全下');
   $('#raise-button').disabled = !canAct || !legal.canRaise;
   $('#bet-slider').disabled = !canAct || !legal.canRaise;
   document
@@ -915,6 +958,38 @@ function render({ presentationOnly = false } = {}) {
   playViewport.update(game, done);
   if (!presentationOnly) celebrate();
 }
+// Squid: who holds one, and the round's payment once it ends.
+let squidToastKey = '';
+function renderSquidStatus() {
+  const active = squidActive(game),
+    status = $('#squid-status');
+  $('#hero-squid').hidden = !active || !game.players[0].squid || !!game.players[0].out;
+  status.hidden = active === null;
+  if (active === null) return;
+  const playing = game.players.filter((p) => !p.out),
+    without = playing.filter((p) => !p.squid).length;
+  const detail = active
+    ? `鱿鱼第 ${game.squidRound || 1} 轮 · ${without} 人还没有鱿鱼`
+    : '鱿鱼暂停 · 剩余不足 3 人';
+  setLocalizedHTML(
+    status,
+    `<i class="squid-badge" aria-hidden="true"></i><span>${active ? `${without} 人未得` : '暂停'}</span>`,
+  );
+  setLocalizedAttribute(status, 'title', detail);
+  setLocalizedAttribute(status, 'aria-label', detail);
+  const paid = game.phase === 'done' ? game.squidSettlement : null,
+    key = paid ? `${game.hand}:${game.replayAttempt || 0}:${paid.round}` : '';
+  if (paid && key !== squidToastKey && !tutorial) {
+    squidToastKey = key;
+    const payer = game.players[paid.payerId];
+    showToast(
+      paid.payerId === 0
+        ? `你没有鱿鱼，向 ${paid.payments.length} 位玩家共支付 ${format(paid.paid)} 筹码`
+        : `${payer.name} 没有鱿鱼，向每位鱿鱼持有者支付 ${format(paid.payments[0]?.amount ?? 0)} 筹码`,
+      4200,
+    );
+  }
+}
 function updateBet() {
   $('#bet-slider').dataset.raiseTo = String(bet);
   $('#bet-slider').setAttribute('aria-valuetext', format(bet));
@@ -926,7 +1001,7 @@ function updateBet() {
   );
   setLocalizedHTML(
     $('#raise-button'),
-    `<span class="button-label-desktop">${action}</span><span class="button-label-mobile" aria-hidden="true">${bet === legal.maxRaiseTo ? '全下' : '加注'}</span><strong>${format(bet)}</strong>`,
+    `<span class="button-label-desktop">${action}</span><span class="button-label-mobile" aria-hidden="true">${bet === (legal.allInTo ?? legal.maxRaiseTo) ? '全下' : '加注'}</span><strong>${format(bet)}</strong>`,
   );
   setLocalizedAttribute($('#raise-button'), 'aria-label', action + ' ' + format(bet));
 }
@@ -1179,15 +1254,13 @@ function nextHand() {
   $('#pot-dialog').close();
   effects.cancel();
   rebuying = false;
-  if (
-    game.over ||
-    requestedCount !== game.players.length ||
-    !sameStakes(requestedStakes, game.stakes)
-  ) {
+  if (game.over || tableChangePending()) {
     gameRecords.abandon(game);
     if (game.over) newRecordSession = true;
     const difficulty = game.difficulty;
-    game = playerObservations.restore(newGame(requestedCount, requestedStakes));
+    game = playerObservations.restore(
+      newGame(requestedCount, requestedStakes, { variant: requestedVariant }),
+    );
     game.difficulty = difficulty;
     handReview.reset();
     lastHand = 0;
@@ -1410,23 +1483,28 @@ document.querySelectorAll('[data-preset]').forEach(
       syncTutorial();
     }),
 );
+$('#game-variant').onchange = (e) => {
+  const variant = sanitizeVariant(e.target.value);
+  if (variant !== e.target.value) return;
+  requestedVariant = variant;
+  savePreferences();
+  if (!refreshWaitingTable()) renderStakesSettings();
+};
 $('#player-count').onchange = (e) => {
   const count = Number(e.target.value);
   if (!Number.isInteger(count) || count < 5 || count > 9) return;
   requestedCount = count;
-  saveTablePreferences({
-    playerCount: requestedCount,
-    difficulty: game.difficulty,
-    stakes: requestedStakes,
-  });
+  savePreferences();
   if (!refreshWaitingTable()) renderStakesSettings();
 };
 function refreshWaitingTable() {
   if (game.phase !== 'idle') return false;
-  if (requestedCount !== game.players.length || !sameStakes(requestedStakes, game.stakes)) {
+  if (tableChangePending()) {
     const difficulty = game.difficulty;
     playerObservations.capture(game);
-    game = playerObservations.restore(newGame(requestedCount, requestedStakes));
+    game = playerObservations.restore(
+      newGame(requestedCount, requestedStakes, { variant: requestedVariant }),
+    );
     game.history = [];
     game.difficulty = difficulty;
   }
@@ -1452,6 +1530,13 @@ function renderStakesSettings() {
     note,
     `下一手起始盲注${format(requestedStakes.smallBlind)}/${format(requestedStakes.bigBlind)}·筹码恢复为${format(requestedStakes.startingStack)}，统计重新开始`,
   );
+  const variantNote = $('#variant-change-note');
+  variantNote.hidden = requestedVariant === variantOf(game);
+  setLocalizedText(
+    variantNote,
+    `下一手切换为${VARIANT_NAMES[requestedVariant]} · 筹码恢复 ${format(requestedStakes.startingStack)}，统计重新开始`,
+  );
+  setLocalizedText($('#variant-description'), VARIANT_DESCRIPTIONS[requestedVariant]);
   const countNote = $('#table-change-note');
   countNote.hidden = requestedCount === game.players.length;
   setLocalizedText(
@@ -1473,8 +1558,7 @@ function requestStakes(value) {
   const changed = !sameStakes(requestedStakes, stakes);
   requestedStakes = stakes;
   stakesError = '';
-  if (changed)
-    saveTablePreferences({ playerCount: requestedCount, difficulty: game.difficulty, stakes });
+  if (changed) savePreferences();
   if (!refreshWaitingTable()) renderStakesSettings();
   return changed;
 }
@@ -1545,11 +1629,7 @@ $('#difficulty').onchange = (e) => {
   ) {
     game.difficulty = e.target.value;
     setLocalizedText($('#difficulty-description'), difficultyPolicy(game.difficulty).description);
-    saveTablePreferences({
-      playerCount: requestedCount,
-      difficulty: game.difficulty,
-      stakes: requestedStakes,
-    });
+    savePreferences();
     if (game.phase === 'playing' && game.actor !== 0 && !finishing) schedule();
   }
 };
@@ -1796,6 +1876,17 @@ function publicState() {
     tutorial: tutorial ? tutorial.view() : null,
     entryState: game.phase === 'idle' ? 'waiting' : dealGate.pending ? 'dealing' : 'playing',
     playerCount: game.players.length,
+    variant: variantOf(game),
+    requestedVariant,
+    squid:
+      squidActive(game) === null
+        ? null
+        : {
+            active: squidActive(game),
+            round: game.squidRound || 1,
+            holders: game.players.filter((p) => p.squid).map((p) => p.name),
+            settlement: game.squidSettlement ? { ...game.squidSettlement } : null,
+          },
     stakes: { ...game.stakes },
     requestedStakes: { ...requestedStakes },
     pendingStakes: !sameStakes(requestedStakes, game.stakes),
@@ -1874,7 +1965,7 @@ function setStakes(value) {
   if (!changed && !requestedChanged) return false;
   requestedStakes = stakes;
   stakesError = '';
-  saveTablePreferences({ playerCount: requestedCount, difficulty: game.difficulty, stakes });
+  savePreferences();
   if (!changed) {
     renderStakesSettings();
     return true;
@@ -1891,6 +1982,12 @@ window.noir = {
   setStakes,
   requestStakes,
   requestSmallBlind,
+  requestVariant(value) {
+    if (tutorial || sanitizeVariant(value) !== value) return false;
+    $('#game-variant').value = value;
+    $('#game-variant').dispatchEvent(new Event('change'));
+    return true;
+  },
 };
 function registerTools() {
   const context = document.modelContext;

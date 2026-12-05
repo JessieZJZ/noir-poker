@@ -870,8 +870,6 @@
     "后位": "Late position",
     "已出局": "Out",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Remember the conversions: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "{29}'s style this hand: {30}",
-    "{34} 的最近行动": "{34}'s latest action",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} had to put in {1} to contest {2}, which needs at least about {3} equity to break even. {4} judged {5} still good enough at that price against the raising range, so made a wide call, committing {6} of the stack before the action.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "After the call only {0} is left, less than the flop pot, so folding to a later bet is hard: the stack is effectively committed to the pot.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "After facing {0} postflop bets, {1} discounted the estimated equity of {2} for the repeated betting, and it still fell short of the roughly {3} a call needs. Calling {4} would have used {7} of the {6} chips {5} had left, so {8} kept the chips.",
@@ -1495,7 +1493,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Only about {0} of the pot goes in: the board allows {1}, and each of these beats this hand ({2}). A bigger bet would mostly be called by these stronger hands; a small bet keeps weaker made hands calling too.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "This open pays off only if the players behind fold often or call with weaker hands; the hand’s potential alone is not enough.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "This puts in about {0} of the pot, while the board allows {1}, and each of these beats this hand ({2}): the bigger the bet, the more the calls come from these stronger hands.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Facing an open, this raise is for value only if {0} will call it; if it relies mainly on folds, the opener and everyone else still in must give up often."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Facing an open, this raise is for value only if {0} will call it; if it relies mainly on folds, the opener and everyone else still in must give up often.",
+    "{30} 本手风格：{31}": "{30}'s style this hand: {31}",
+    "{35} 的最近行动": "{35}'s latest action"
   },
   "zh-TW": {
     "设置": "設定",
@@ -2254,8 +2254,6 @@
     "后位": "後位",
     "已出局": "已出局",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "換算記一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。",
-    "{29} 本手风格：{30}": "{29} 本手風格：{30}",
-    "{34} 的最近行动": "{34} 的最近行動",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0}要補 {1} 去爭 {2} 的底池，至少需要約 {3} 的勝率才能持平。{4}估計{5}對這次加注的範圍仍夠這個價格，所以較寬地跟注，這筆投入佔行動前剩餘籌碼的 {6}。",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "跟完只剩 {0}，還不到翻牌時的底池，之後再遇下注很難棄牌，相當於被底池套住。",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "翻牌後已面對 {0} 次下注，{1}把{2}的估計勝率按連續下注打了折扣，仍不到跟注至少需要的約 {3}。補 {4} 會用掉{5}剩餘 {6} 的 {7}，{8}選擇保住剩餘籌碼。",
@@ -2435,7 +2433,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "這次只投入底池的約 {0}：牌面能讓對手組成{1}，這些牌都能贏這手{2}。下注過大時，願意跟的多半是這些更強的牌；小注更容易讓更弱的成牌也跟注。",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "這次開池要靠後面的人經常棄牌，或被更弱的牌跟注，才能划算；光有底牌潛力不夠。",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "這次投入約為底池的 {0}，而牌面能讓對手組成{1}，這些牌都能贏這手{2}：下得越大，願意跟的越集中在這些更強的牌上。",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "面對已有開池，這次加注要有{0}願意跟，才算取值；如果主要靠對手棄牌，開池者和其他沒棄牌的人都得經常放棄。"
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "面對已有開池，這次加注要有{0}願意跟，才算取值；如果主要靠對手棄牌，開池者和其他沒棄牌的人都得經常放棄。",
+    "{30} 本手风格：{31}": "{30} 本手風格：{31}",
+    "{35} 的最近行动": "{35} 的最近行動"
   },
   "ja": {
     "设置": "設定",
@@ -3197,8 +3197,6 @@
     "后位": "レイト",
     "已出局": "脱落",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "換算を覚えておきましょう：1K = 1000、1M = 1000K = 1000000、1.5M = 1500K = 1500000。",
-    "{29} 本手风格：{30}": "{29} · このハンドのスタイル：{30}",
-    "{34} 的最近行动": "{34} の直近のアクション",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0}は {1} を払って {2} のポットを争います。損益分岐には少なくとも約 {3} の勝率が必要です。{4}は、{5}のこのレイズのレンジに対してもこの価格に見合うと見積もったため、広めにコールしました。この投入は行動前スタックの {6} に当たります。",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "コール後の残りは {0} で、フロップ時のポットにも届きません。この後ベットされても降りにくく、実質的にポットに縛られた状態になります。",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "フロップ以降 {0} 回のベットを受け、{1}は連続ベットを踏まえて{2}の推定勝率を割り引きました。それでもコールに必要な約 {3} に届きません。{4} をコールすると{5}の残り {6} チップの {7} を使うため、{8}はチップを守りました。",
@@ -3855,7 +3853,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "今回の投入はポットの約 {0} だけです。ボード上で相手は{1}を作れ、どれもこのハンド（{2}）に勝ちます。大きく打つと、コールしてくるのは主にこうした強いハンドになり、小さなベットならより弱い完成ハンドもコールしやすくなります。",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "このオープンが割に合うのは、後ろのプレイヤーが頻繁にフォールドするか、より弱いハンドでコールしてくれる場合だけです。ハンドの潜在力だけでは足りません。",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "今回の投入はポットの約 {0} ですが、ボード上で相手は{1}を作れ、どれもこのハンド（{2}）に勝ちます。大きく打つほど、コールしてくるのはこうした強いハンドに偏ります。",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "オープンに対して、このレイズがバリューになるのは{0}がコールしてくれる場合だけです。主にフォールドを狙うなら、オープナーとまだ降りていない全員が頻繁に降りる必要があります。"
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "オープンに対して、このレイズがバリューになるのは{0}がコールしてくれる場合だけです。主にフォールドを狙うなら、オープナーとまだ降りていない全員が頻繁に降りる必要があります。",
+    "{30} 本手风格：{31}": "{30} · このハンドのスタイル：{31}",
+    "{35} 的最近行动": "{35} の直近のアクション"
   },
   "ko": {
     "设置": "설정",
@@ -4617,8 +4617,6 @@
     "后位": "레이트",
     "已出局": "탈락",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "환산을 기억해 두세요: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "{29}의 이번 핸드 스타일: {30}",
-    "{34} 的最近行动": "{34}의 최근 액션",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0}은(는) {2} 팟을 다투기 위해 {1} 더 내야 하며, 본전을 맞추려면 최소 약 {3}의 승률이 필요합니다. {4}은(는) 이번 레이즈 레인지를 상대로도 {5}(으)로 이 가격을 감당할 만하다고 추정해 넓게 콜했고, 이 투입은 행동 전 남은 스택의 {6}입니다.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "콜하고 나면 {0}만 남아 플랍 시점의 팟보다도 적으므로, 이후 베팅을 받으면 폴드하기 어렵습니다. 사실상 팟에 묶인 셈입니다.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "플랍 이후 {0}번의 베팅을 받은 {1}은(는) 연속 베팅을 감안해 {2}의 추정 승률을 낮춰 잡았고, 그래도 콜에 필요한 약 {3}에 못 미쳤습니다. {4}을(를) 콜하면 {5}의 남은 {6} 칩 중 {7}을(를) 쓰게 되어 {8}은(는) 칩을 지켰습니다.",
@@ -5602,7 +5600,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "이번에는 팟의 약 {0}만 투입했습니다. 보드에서 상대는 {1}을(를) 만들 수 있고, 모두 이 핸드({2})를 이깁니다. 너무 크게 베팅하면 콜하는 쪽은 대부분 이런 더 강한 핸드가 되고, 작은 베팅은 더 약한 메이드 핸드도 콜하게 만들기 쉽습니다.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "이번 오픈은 뒤의 플레이어들이 자주 폴드하거나 더 약한 핸드로 콜해야만 이득입니다. 핸드의 잠재력만으로는 부족합니다.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "이번 투입은 팟의 약 {0}인데, 보드에서 상대는 {1}을(를) 만들 수 있고 모두 이 핸드({2})를 이깁니다. 베팅이 클수록 콜하는 쪽은 이런 더 강한 핸드에 몰립니다.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "오픈을 상대로 이번 레이즈가 밸류가 되려면 {0}이(가) 콜해야 합니다. 주로 폴드를 노린다면 오프너와 아직 폴드하지 않은 모두가 자주 포기해야 합니다."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "오픈을 상대로 이번 레이즈가 밸류가 되려면 {0}이(가) 콜해야 합니다. 주로 폴드를 노린다면 오프너와 아직 폴드하지 않은 모두가 자주 포기해야 합니다.",
+    "{30} 本手风格：{31}": "{30}의 이번 핸드 스타일: {31}",
+    "{35} 的最近行动": "{35}의 최근 액션"
   },
   "es": {
     "设置": "Ajustes",
@@ -6364,8 +6364,6 @@
     "后位": "Posición tardía",
     "已出局": "Eliminado",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Recuerda la conversión: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Estilo de {29} en esta mano: {30}",
-    "{34} 的最近行动": "Última acción de {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} tiene que poner {1} para disputar {2}, y necesita al menos un {3} de equity para no perder. {4} considera que {5} sigue valiendo ese precio contra el rango de la subida, así que paga de forma amplia, invirtiendo {6} del stack anterior a la acción.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "Tras pagar solo le quedan {0}, menos que el bote del flop, así que retirarse ante otra apuesta es difícil: el stack queda prácticamente comprometido con el bote.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Tras enfrentar {0} apuestas después del flop, {1} rebaja la equity estimada de {2} por las apuestas repetidas, y aun así no llega al {3} aproximado que necesita para pagar. Igualar {4} usaría el {7} de las {6} fichas que le quedan a {5}, así que {8} conserva las fichas.",
@@ -7108,7 +7106,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Solo se invierte cerca del {0} del bote: el board permite {1}, y todas superan esta mano ({2}). Con una apuesta mayor, quienes paguen serían sobre todo estas manos más fuertes; una apuesta pequeña hace que también paguen manos hechas más débiles.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Esta apertura solo compensa si los jugadores de detrás se retiran a menudo o pagan con manos más débiles; el potencial de la mano por sí solo no basta.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Esto invierte cerca del {0} del bote, y el board permite {1}, que superan esta mano ({2}): cuanto mayor la apuesta, más vienen los calls de estas manos más fuertes.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Ante una apertura, esta subida es de valor solo si {0} la pagan; si depende sobre todo de los folds, el que abrió y todos los que siguen en la mano tienen que retirarse a menudo."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Ante una apertura, esta subida es de valor solo si {0} la pagan; si depende sobre todo de los folds, el que abrió y todos los que siguen en la mano tienen que retirarse a menudo.",
+    "{30} 本手风格：{31}": "Estilo de {30} en esta mano: {31}",
+    "{35} 的最近行动": "Última acción de {35}"
   },
   "it": {
     "设置": "Impostazioni",
@@ -7871,8 +7871,6 @@
     "后位": "Pos. finale",
     "已出局": "Eliminato",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Ricorda le conversioni: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Stile di {29} in questa mano: {30}",
-    "{34} 的最近行动": "Ultima azione di {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} deve mettere {1} per giocarsi un piatto di {2} e gli serve almeno circa il {3} di equity per andare in pari. {4} ritiene che {5} valga ancora quel prezzo contro il range del rilancio, quindi chiama largo, investendo il {6} dello stack che aveva prima dell’azione.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "Dopo il call restano solo {0}, meno del piatto al flop, quindi foldare a una puntata successiva è difficile: lo stack è di fatto impegnato nel piatto.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Dopo {0} puntate postflop, {1} ha ridotto l’equity stimata di {2} per via delle puntate ripetute, e resta comunque sotto il {3} circa richiesto dal call. Chiamare {4} userebbe il {7} dei {6} rimasti a {5}, quindi {8} preferisce conservare lo stack.",
@@ -8586,7 +8584,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Si investe solo circa il {0} del piatto: il board permette {1}, e ognuna batte questa mano ({2}). Con una puntata più grande chiamerebbero soprattutto queste mani più forti; una puntata piccola fa chiamare anche mani fatte più deboli.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Questa apertura conviene solo se i giocatori dietro foldano spesso o chiamano con mani più deboli; il potenziale della mano da solo non basta.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Si investe circa il {0} del piatto, mentre il board permette {1}, che battono questa mano ({2}): più grande è la puntata, più le chiamate arrivano da queste mani più forti.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Contro un’apertura, questo rilancio è per valore solo se {0} lo chiamano; se conta soprattutto sui fold, chi ha aperto e tutti gli altri ancora in mano devono foldare spesso."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Contro un’apertura, questo rilancio è per valore solo se {0} lo chiamano; se conta soprattutto sui fold, chi ha aperto e tutti gli altri ancora in mano devono foldare spesso.",
+    "{30} 本手风格：{31}": "Stile di {30} in questa mano: {31}",
+    "{35} 的最近行动": "Ultima azione di {35}"
   },
   "pt": {
     "设置": "Configurações",
@@ -9347,8 +9347,6 @@
     "后位": "Posição final",
     "已出局": "Fora",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Lembre a conversão: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Estilo de {29} nesta mão: {30}",
-    "{34} 的最近行动": "Última ação de {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} precisa colocar {1} para disputar um pote de {2}, o que exige pelo menos cerca de {3} de equity para chegar ao ponto de equilíbrio. {4} estima que {5} ainda vale esse preço contra o range do aumento, então paga de forma ampla, investindo {6} do stack anterior à ação.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "Depois de pagar restam só {0}, menos que o pote do flop, então desistir diante de outra aposta fica difícil: o stack fica praticamente comprometido com o pote.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Depois de enfrentar {0} apostas após o flop, {1} desconta a equity estimada de {2} pelas apostas repetidas, e ela ainda fica abaixo dos cerca de {3} que o call exige. Pagar {4} usaria {7} das {6} fichas restantes de {5}, então {8} preserva o stack.",
@@ -10128,7 +10126,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Só cerca de {0} do pote entra: o board permite {1}, e todas superam esta mão ({2}). Com uma aposta maior, quem paga seriam sobretudo essas mãos mais fortes; uma aposta pequena faz mãos feitas mais fracas pagarem também.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Esta abertura só compensa se os jogadores atrás desistirem com frequência ou pagarem com mãos mais fracas; o potencial da mão sozinho não basta.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Isto coloca cerca de {0} do pote, enquanto o board permite {1}, que superam esta mão ({2}): quanto maior a aposta, mais os calls vêm dessas mãos mais fortes.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Diante de uma abertura, este raise só é por valor se {0} pagarem; se depender sobretudo de folds, quem abriu e todos os outros ainda na mão precisam desistir com frequência."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Diante de uma abertura, este raise só é por valor se {0} pagarem; se depender sobretudo de folds, quem abriu e todos os outros ainda na mão precisam desistir com frequência.",
+    "{30} 本手风格：{31}": "Estilo de {30} nesta mão: {31}",
+    "{35} 的最近行动": "Última ação de {35}"
   },
   "de": {
     "设置": "Einstellungen",
@@ -10890,8 +10890,6 @@
     "后位": "Späte Position",
     "已出局": "Ausgeschieden",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Merke dir die Umrechnung: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Stil von {29} in dieser Hand: {30}",
-    "{34} 的最近行动": "Letzte Aktion von {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} muss {1} zahlen, um einen Pot von {2} zu spielen, und braucht für den Break-even mindestens etwa {3} Equity. {4} hält {5} gegen die Raise-Range für diesen Preis noch für gut genug und callt deshalb breit; der Einsatz entspricht {6} des Stacks vor der Aktion.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "Nach dem Call bleiben nur {0}, weniger als der Pot am Flop. Einen späteren Einsatz zu folden fällt schwer: Der Stack ist praktisch an den Pot gebunden.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Nach {0} Bets seit dem Flop wertet {1} die geschätzte Equity von {2} wegen der wiederholten Bets ab; sie bleibt trotzdem unter den rund {3}, die ein Call braucht. Ein Call von {4} würde {7} der verbleibenden {6} von {5} kosten, daher behält {8} die Chips.",
@@ -11653,7 +11651,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Es geht nur etwa {0} des Pots hinein: Das Board erlaubt {1}, und jede dieser Hände schlägt diese Hand ({2}). Bei einer größeren Bet würden vor allem diese stärkeren Hände callen; eine kleine Bet hält auch schwächere fertige Hände im Call.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Dieses Open lohnt sich nur, wenn die Spieler dahinter oft folden oder mit schwächeren Händen callen; das Potenzial der Hand allein reicht nicht.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Hier gehen etwa {0} des Pots hinein, während das Board {1} erlaubt, die diese Hand ({2}) schlagen: Je größer die Bet, desto mehr kommen die Calls von diesen stärkeren Händen.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Gegen ein Open ist dieser Raise nur dann Value, wenn {0} ihn callen; setzt er vor allem auf Folds, müssen der Opener und alle anderen noch Beteiligten oft aufgeben."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Gegen ein Open ist dieser Raise nur dann Value, wenn {0} ihn callen; setzt er vor allem auf Folds, müssen der Opener und alle anderen noch Beteiligten oft aufgeben.",
+    "{30} 本手风格：{31}": "Stil von {30} in dieser Hand: {31}",
+    "{35} 的最近行动": "Letzte Aktion von {35}"
   },
   "fr": {
     "设置": "Réglages",
@@ -12416,8 +12416,6 @@
     "后位": "Pos. tardive",
     "已出局": "Éliminé",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Retenez la conversion : 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Style de {29} pour cette main : {30}",
-    "{34} 的最近行动": "Dernière action de {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0} doit mettre {1} pour disputer {2}, ce qui demande au moins environ {3} d’équité pour être rentable. {4} juge que {5} vaut encore ce prix contre la range de la relance et paie donc plus large, soit {6} de son tapis avant l’action.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "Après le call, il ne reste que {0}, moins que le pot au flop : il devient difficile de se coucher face à une mise ultérieure, le tapis est pratiquement engagé.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Après avoir fait face à {0} mises depuis le flop, {1} revoit à la baisse l’équité estimée de {2} à cause des mises répétées, et elle reste sous les quelque {3} qu’exige le call. Payer {4} engagerait {7} des {6} restants de {5} : {8} garde donc ses jetons.",
@@ -13364,7 +13362,9 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Seulement environ {0} du pot est engagé : le board permet {1}, et chacune de ces mains bat cette main ({2}). Avec une mise plus grosse, ce seraient surtout ces mains plus fortes qui suivraient ; une petite mise fait aussi suivre des mains faites plus faibles.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Cette ouverture n’est rentable que si les joueurs derrière se couchent souvent ou suivent avec des mains plus faibles ; le potentiel de la main seul ne suffit pas.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Cela engage environ {0} du pot, alors que le board permet {1}, qui battent cette main ({2}) : plus la mise est grosse, plus les calls viennent de ces mains plus fortes.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Face à une ouverture, cette relance n’est pour la valeur que si {0} la suivent ; si elle compte surtout sur les folds, l’ouvreur et tous les autres encore en jeu doivent souvent abandonner."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Face à une ouverture, cette relance n’est pour la valeur que si {0} la suivent ; si elle compte surtout sur les folds, l’ouvreur et tous les autres encore en jeu doivent souvent abandonner.",
+    "{30} 本手风格：{31}": "Style de {30} pour cette main : {31}",
+    "{35} 的最近行动": "Dernière action de {35}"
   },
   "ru": {
     "设置": "Настройки",
@@ -14125,8 +14125,6 @@
     "后位": "Поздняя",
     "已出局": "Выбыл",
     "换算记一下：1K = 1000，1M = 1000K = 1000000，1.5M = 1500K = 1500000。": "Запомните пересчёт: 1K = 1000, 1M = 1000K = 1000000, 1.5M = 1500K = 1500000.",
-    "{29} 本手风格：{30}": "Стиль {29} в этой раздаче: {30}",
-    "{34} 的最近行动": "Последнее действие {34}",
     "{0}要补 {1} 去争 {2} 的底池，至少需要约 {3} 的胜率才能持平。{4}估计{5}对这次加注的范围仍够这个价格，所以较宽地跟注，这笔投入占行动前剩余筹码的 {6}。": "{0}: чтобы бороться за банк {2}, нужно доплатить {1}; для безубыточности требуется эквити как минимум около {3}. {4} считает, что {5} всё ещё стоит этой цены против диапазона рейза, поэтому широко коллирует, вкладывая {6} стека до действия.",
     "跟完只剩 {0}，还不到翻牌时的底池，之后再遇下注很难弃牌，相当于被底池套住。": "После колла остаётся только {0} — меньше банка на флопе, так что сбросить карты на следующую ставку трудно: стек фактически привязан к банку.",
     "翻牌后已面对 {0} 次下注，{1}把{2}的估计胜率按连续下注打了折扣，仍不到跟注至少需要的约 {3}。补 {4} 会用掉{5}剩余 {6} 的 {7}，{8}选择保住后手。": "Ставок после флопа: {0}; {1} занижает оценку эквити {2} из-за повторных ставок, и её всё равно не хватает до примерно {3}, нужных для колла. Колл {4} потратил бы {7} остатка стека {6} ({5}), поэтому {8} сохраняет фишки.",
@@ -15038,6 +15036,8 @@
     "这次只投入底池的约 {0}：牌面能让对手组成{1}，这些牌都能赢这手{2}。下注过大时，愿意跟的多半是这些更强的牌；小注更容易让更弱的成牌也跟注。": "Вложено лишь около {0} банка: борд позволяет собрать {1}, и каждая из этих комбинаций сильнее этой руки ({2}). При большей ставке коллировать будут в основном эти более сильные руки; маленькая ставка позволяет коллировать и более слабым готовым рукам.",
     "这次开池要靠后面的人经常弃牌，或被更弱的牌跟注，才能划算；光有底牌潜力不够。": "Это открытие окупается, только если игроки позади часто сбрасывают или коллируют более слабыми руками; одного потенциала руки недостаточно.",
     "这次投入约为底池的 {0}，而牌面能让对手组成{1}，这些牌都能赢这手{2}：下得越大，愿意跟的越集中在这些更强的牌上。": "Вложено около {0} банка, а борд позволяет собрать {1}, которые сильнее этой руки ({2}): чем больше ставка, тем чаще коллируют именно эти более сильные руки.",
-    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Против открытия этот рейз ради вэлью только если {0} будут его коллировать; если расчёт в основном на фолды, открывающему и всем остальным оставшимся нужно часто сдаваться."
+    "面对已有开池，这次加注要有{0}愿意跟，才算取值；如果主要靠对手弃牌，开池者和其他没弃牌的人都得经常放弃。": "Против открытия этот рейз ради вэлью только если {0} будут его коллировать; если расчёт в основном на фолды, открывающему и всем остальным оставшимся нужно часто сдаваться.",
+    "{30} 本手风格：{31}": "Стиль {30} в этой раздаче: {31}",
+    "{35} 的最近行动": "Последнее действие {35}"
   }
 }

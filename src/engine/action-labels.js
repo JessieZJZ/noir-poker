@@ -14,7 +14,9 @@ export function nextBetLevel({ street, history = [] }) {
 
 export function raiseCaption(step, amount) {
   const level = nextBetLevel(step);
-  const allin = amount === step.legal?.maxRaiseTo;
+  // Pot-limit and fixed-limit caps can stop below the stack: only the
+  // stack's own total is all in.
+  const allin = amount === (step.legal?.allInTo ?? step.legal?.maxRaiseTo);
   const fullRaiseTo =
     step.legal?.fullRaiseTo ??
     (step.currentBet === 0

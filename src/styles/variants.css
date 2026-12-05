@@ -1,0 +1,81 @@
+/* Game variants: the squid marker and the fixed-limit bet note. Class-only
+   selectors; the squid icon is a local data URI shared by Web, App and WeChat. */
+.squid-badge {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjcuMyIgZmlsbD0iIzBiMTQxYiIgc3Ryb2tlPSIjZmY4ZmEzIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxwYXRoIGQ9Ik04IDIuNUMxMC4zIDQuMyAxMSA2LjMgMTEgOC43SDVDNSA2LjMgNS43IDQuMyA4IDIuNVoiIGZpbGw9IiNmZjhmYTMiLz48cGF0aCBkPSJNNS43IDguN0M1LjUgMTAuNCA0LjcgMTEuNCA0LjEgMTIuNU03LjEgOC43QzcuMSAxMC42IDYuNyAxMS45IDYuNSAxMy4yTTguOSA4LjdDOC45IDEwLjYgOS4zIDExLjkgOS41IDEzLjJNMTAuMyA4LjdDMTAuNSAxMC40IDExLjMgMTEuNCAxMS45IDEyLjUiIHN0cm9rZT0iI2ZmOGZhMyIgc3Ryb2tlLXdpZHRoPSIxLjEiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjciIGN5PSI2LjciIHI9Ii42NSIgZmlsbD0iIzBiMTQxYiIvPjxjaXJjbGUgY3g9IjkiIGN5PSI2LjciIHI9Ii42NSIgZmlsbD0iIzBiMTQxYiIvPjwvc3ZnPg==');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: 0 0 8px 1px rgba(255, 143, 163, 0.55);
+  pointer-events: none;
+  flex: none;
+}
+.squid-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffb3c0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex: none;
+}
+.squid-status[hidden] {
+  display: none;
+}
+.squid-status .squid-badge {
+  width: 13px;
+  height: 13px;
+}
+.limit-note {
+  margin: 0;
+  color: var(--muted, #9fb0b8);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.seat .avatar > .squid-badge {
+  position: absolute;
+  /* Opposite the mood badge, clear of the name, style and stack text. */
+  top: -22%;
+  right: -22%;
+  z-index: 1;
+  width: 56%;
+  height: 56%;
+}
+.hero-squid-badge {
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+.bet-controls.is-fixed-limit #bet-slider,
+.bet-controls.is-fixed-limit .bet-presets {
+  display: none;
+}
+.bet-controls.is-fixed-limit > label {
+  display: none;
+}
+.bet-controls.is-fixed-limit .limit-note {
+  grid-column: 1 / -1;
+  align-self: center;
+  padding: 8px 0;
+}
+/* Omaha: four hole cards fan out; phones overlap them so the corner index of
+   every card stays visible without reaching the bottom seats. */
+.arena[data-variant='omaha'] .hero-cards .playing-card:nth-child(2) {
+  transform: rotate(-1.5deg);
+}
+.arena[data-variant='omaha'] .hero-cards .playing-card:nth-child(3) {
+  transform: rotate(1.5deg);
+}
+@media (max-width: 760px) {
+  .arena[data-variant='omaha'] .hero-cards {
+    gap: 0;
+  }
+  .arena[data-variant='omaha'] .hero-cards .playing-card + .playing-card {
+    margin-left: -28px;
+  }
+  .arena[data-variant='omaha'] .hero-cards .playing-card {
+    box-shadow: -3px 2px 8px #0007;
+  }
+}

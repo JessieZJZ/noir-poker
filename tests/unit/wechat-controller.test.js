@@ -1354,3 +1354,65 @@ test('WeChat shows the called all-in hands as the runout starts, before the boar
       .every((s) => !s.cards.length),
   );
 });
+
+test('WeChat queues a game variant for the next hand and publishes its table state', (t) => {
+  const { controller, latest, preferences } = setup(t);
+  const game = controller.getGame();
+  assert.equal(latest().variant, 'holdem');
+  assert.equal(latest().holeCount, 2);
+  assert.equal(latest().squidStatus, null);
+  controller.setPreference('variant', 'omaha');
+  assert.equal(JSON.parse(preferences.get('noir-wechat-settings-v1')).variant, 'omaha');
+  assert.equal(latest().pendingVariant, true);
+  assert.match(
+    latest().variantNotice,
+    /^下一手切换为底池限注奥马哈 · 筹码恢复 5,?000|^下一手切换为底池限注奥马哈/,
+  );
+  assert.equal(controller.getGame(), game, 'the current hand keeps its game');
+  finish(game, 'fold');
+  controller.nextHand();
+  const omaha = controller.getGame();
+  assert.equal(omaha.variant, 'omaha');
+  assert.equal(omaha.hand, 1);
+  assert.ok(omaha.players.every((p) => p.hole.length === 4));
+  assert.equal(latest().holeCount, 4);
+  assert.equal(latest().pendingVariant, false);
+  assert.equal(latest().allPresetLabel, '最大');
+  controller.setPreference('variant', 'squid');
+  finish(omaha, 'fold');
+  controller.nextHand();
+  const squid = reachHero(controller);
+  assert.equal(squid.variant, 'squid');
+  const view = latest();
+  assert.equal(view.fixedLimit, true);
+  assert.match(view.limitNote, /^有限注：每次下注或加注固定 50 · 本轮已有 1 \/ 4 注$/);
+  assert.deepEqual(view.squidStatus, {
+    active: true,
+    text: '6 人未得',
+    detail: '鱿鱼第 1 轮 · 6 人还没有鱿鱼',
+  });
+  assert.equal(legalActions(squid, 0).maxRaiseTo, 100);
+  controller.setPreference('variant', 'nonsense');
+  assert.equal(JSON.parse(preferences.get('noir-wechat-settings-v1')).variant, 'holdem');
+});
+
+test('WeChat announces a squid payment once and marks squid holders', (t) => {
+  const toasts = [];
+  const { controller, latest } = setup(
+    t,
+    { variant: 'squid' },
+    { toast: (text) => toasts.push(text) },
+  );
+  const game = controller.getGame();
+  assert.equal(game.variant, 'squid');
+  for (const p of game.players) p.squid = p.id !== 0 && p.id !== 1;
+  // Seat 1 wins the pot, which leaves the hero as the only seat without a squid.
+  while (game.phase === 'playing') act(game, game.actor, game.actor === 1 ? 'call' : 'fold');
+  if (game.phase !== 'done') finish(game, 'fold');
+  controller.show();
+  assert.equal(game.squidSettlement?.payerId, 0, 'the hero pays the squid round');
+  assert.equal(toasts.filter((text) => /^你没有鱿鱼，向 5 位玩家共支付/.test(text)).length, 1);
+  controller.show();
+  assert.equal(toasts.filter((text) => /^你没有鱿鱼/.test(text)).length, 1);
+  assert.ok(latest().seats.every((seat) => seat.squid === false));
+});
