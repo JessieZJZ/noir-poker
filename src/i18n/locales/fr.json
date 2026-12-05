@@ -3019,7 +3019,6 @@
   "下注时胜率约 {0}，接近公平份额，下注同时有保护牌力和施压的作用。": "L’équité au moment de miser était d’environ {0}, proche de la part équitable ; la mise protège la main tout en mettant la pression.",
   "下注时胜率约 {0}，高于公平份额，主动下注有价值依据。": "L’équité au moment de miser était d’environ {0}, au-dessus de la part équitable : miser a une base de valeur.",
   "价格不高，偶尔跟注防止被轻易诈唬。": "Le prix est bas ; suivre de temps en temps évite de se faire bluffer trop facilement.",
-  "位置 {0}，{1} 位未弃牌对手": "Position {0}, {1} adversaires encore en jeu",
   "你可以过牌，也可以下注；底池限注最多下注到当前底池。": "Vous pouvez checker ou miser ; en Pot-Limit, la mise maximale est le pot actuel.",
   "你已有鱿鱼": "Vous avez un calamar",
   "你拿到一对 A，翻牌前领先大多数起手牌。": "Vous avez une paire d’as, devant la plupart des mains de départ avant le flop.",

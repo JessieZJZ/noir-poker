@@ -3020,7 +3020,6 @@
   "下注时胜率约 {0}，接近公平份额，下注同时有保护牌力和施压的作用。": "Equity when betting was about {0}, close to a fair share; the bet both protects the hand and applies pressure.",
   "下注时胜率约 {0}，高于公平份额，主动下注有价值依据。": "Equity when betting was about {0}, above a fair share, so betting has a value basis.",
   "价格不高，偶尔跟注防止被轻易诈唬。": "The price is low; calling now and then keeps you from being bluffed too easily.",
-  "位置 {0}，{1} 位未弃牌对手": "Position {0}, {1} opponents still in",
   "你可以过牌，也可以下注；底池限注最多下注到当前底池。": "You can check or bet; in Pot-Limit you can bet at most the current pot.",
   "你已有鱿鱼": "You have a squid",
   "你拿到一对 A，翻牌前领先大多数起手牌。": "You hold a pair of aces, ahead of most starting hands before the flop.",

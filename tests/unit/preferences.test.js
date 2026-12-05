@@ -3,7 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTablePreferences, saveTablePreferences } from '../../src/ui/preferences.js';
 
-const defaults = { playerCount: 5, difficulty: 'normal', stakes: { ...DEFAULT_STAKES } };
+const defaults = {
+  playerCount: 5,
+  difficulty: 'normal',
+  stakes: { ...DEFAULT_STAKES },
+  variant: 'holdem',
+};
 
 test('missing, corrupted and out-of-range preferences recover valid fields independently', () => {
   for (const raw of [null, '{', 'null', '[]', 'true', '"9"']) {
@@ -15,14 +20,14 @@ test('missing, corrupted and out-of-range preferences recover valid fields indep
         getItem: () =>
           JSON.stringify({ playerCount: count, difficulty: 'hard', stakes: { ...DEFAULT_STAKES } }),
       }),
-      { playerCount: 5, difficulty: 'hard', stakes: { ...DEFAULT_STAKES } },
+      { playerCount: 5, difficulty: 'hard', stakes: { ...DEFAULT_STAKES }, variant: 'holdem' },
     );
   }
   assert.deepEqual(
     loadTablePreferences({
       getItem: () => JSON.stringify({ playerCount: 9, difficulty: 'unknown' }),
     }),
-    { playerCount: 9, difficulty: 'normal', stakes: { ...DEFAULT_STAKES } },
+    { playerCount: 9, difficulty: 'normal', stakes: { ...DEFAULT_STAKES }, variant: 'holdem' },
   );
 });
 
@@ -39,15 +44,23 @@ test('save round trip retains only supported configuration and leaves legacy opt
         playerCount,
         difficulty,
         stakes: { ...DEFAULT_STAKES },
+        variant: 'holdem',
       });
       assert.deepEqual(JSON.parse(values.get('noir-table-v1')), {
         playerCount,
         difficulty,
         stakes: { ...DEFAULT_STAKES },
+        variant: 'holdem',
       });
     }
   }
   assert.equal(values.get('noir-opponents-v1'), 'existing settings');
+  for (const variant of ['omaha', 'squid']) {
+    saveTablePreferences({ playerCount: 6, difficulty: 'easy', variant }, storage);
+    assert.equal(loadTablePreferences(storage).variant, variant);
+  }
+  saveTablePreferences({ playerCount: 6, difficulty: 'easy', variant: 'stud' }, storage);
+  assert.equal(loadTablePreferences(storage).variant, 'holdem');
 });
 
 test('unavailable storage and quota errors do not prevent defaults or current play', () => {

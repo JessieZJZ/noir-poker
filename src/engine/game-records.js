@@ -810,7 +810,7 @@ export function createGameRecords({
             endedAt: session.endedAt,
             stakes: session.stakes,
             playerCount: session.playerCount,
-            variant: sessionVariant(session),
+            ...(session.variant ? { variant: session.variant } : {}),
             result: sessionResult(session),
             profit: counted.reduce((sum, a) => sum + a.profit, 0),
             wins: counted.filter((a) => a.wonPot).length,

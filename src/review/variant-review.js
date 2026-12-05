@@ -162,8 +162,11 @@ export function analyzeVariantDecision(s, { trials = 600 } = {}) {
     recommended.action === s.action && (s.action !== 'raise' || recommended.amount === s.amount);
   const label =
     kind === 'keep' || unchanged ? '' : actionLabel(s, recommended.action, recommended.amount);
+  // Shares the Hold'em review's evidence line (and its translations); the
+  // simplified review makes no claim about acting last, so the tail is empty.
+  const positionTail = '';
   const evidence = [
-    `位置 ${s.position}，${rivals} 位未弃牌对手`,
+    `位置 ${s.position}，${rivals} 位未弃牌对手${positionTail}`,
     made ? `底牌 ${cardText(s.hole)}，当时牌型：${made}` : `底牌 ${cardText(s.hole)}`,
     ...(s.board.length ? [`公共牌 ${cardText(s.board)}`] : []),
     rulesNote(s),
