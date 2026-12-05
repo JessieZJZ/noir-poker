@@ -17,6 +17,7 @@ import {
   squidActive,
   variantOf,
   potSize,
+  deckOfCards,
 } from '../../src/engine/poker.js';
 import {
   GAME_VARIANTS,
@@ -256,6 +257,52 @@ test('a hand where everyone already holds a squid resets the round without payme
   assert.equal(g.squidSettlement, null);
   assert.ok(g.logs.some((l) => /所有玩家都有鱿鱼，无人支付/.test(l.text)));
   assert.ok(g.players.every((p) => !p.squid));
+});
+
+test('the last two seats without a squid splitting a pot both take one and nobody pays', () => {
+  const g = squidGame(5);
+  for (const p of g.players) p.squid = p.id !== 2 && p.id !== 3;
+  const before = chips(g);
+  startHand(g);
+  // Seats 2 and 3 both play a royal flush on the board and split the pot.
+  const holes = { 0: '4c 5c', 1: '6d 7d', 2: '2c 3d', 3: '2h 3s', 4: '8h 9h' };
+  for (const [id, text] of Object.entries(holes)) g.players[id].hole = cards(text);
+  const board = cards('As Ks Qs Js Ts'),
+    used = new Set([...Object.values(holes).flatMap((t) => cards(t)), ...board].map((c) => c.key)),
+    rest = deckOfCards().filter((c) => !used.has(c.key)),
+    burns = rest.splice(0, 3);
+  // Cards are dealt from the end: burn, flop, burn, turn, burn, river.
+  g.deck = [
+    ...rest,
+    board[4],
+    burns[2],
+    board[3],
+    burns[1],
+    board[2],
+    board[1],
+    board[0],
+    burns[0],
+  ];
+  play(g, seeded(5), (legal, game) =>
+    game.actor === 2 || game.actor === 3
+      ? { action: legal.toCall ? 'call' : 'check' }
+      : { action: legal.toCall ? 'fold' : 'check' },
+  );
+  assert.equal(chips(g), before, 'a split pot with squids never creates chips');
+  assert.equal(g.squidSettlement, null, 'nobody pays when the last two take squids together');
+  assert.deepEqual(
+    g.logs
+      .filter((l) => /赢得 1 只鱿鱼/.test(l.text))
+      .map((l) => l.player)
+      .sort(),
+    [2, 3],
+  );
+  assert.ok(g.logs.some((l) => /所有玩家都有鱿鱼，无人支付/.test(l.text)));
+  assert.ok(
+    g.players.every((p) => !p.squid),
+    'the round starts over',
+  );
+  assert.equal(g.squidRound, 2);
 });
 
 test('squid pauses below three seats and voids the open round', () => {
