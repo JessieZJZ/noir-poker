@@ -32,6 +32,19 @@
     style="padding-top: {{topInset + 84}}px; padding-bottom: {{pickerOpen ? '60vh' : bottomInset + 82 + 'px'}};"
   >
     <view class="win-rate-dock" style="top: {{topInset + 84}}px;">
+      <view class="win-rate-game" aria-role="radiogroup" aria-label="玩法"
+        ><view
+          wx:for="{{games}}"
+          wx:key="id"
+          id="win-rate-game-{{item.id}}"
+          class="win-rate-game-option {{game === item.id ? 'is-selected' : ''}}"
+          data-game="{{item.id}}"
+          aria-role="radio"
+          aria-checked="{{game === item.id}}"
+          bindtap="chooseGame"
+          >{{item.label}}</view
+        ></view
+      >
       <view class="win-rate-felt" aria-label="公共牌">
         <view class="win-rate-board">
           <view wx:for="{{streets}}" wx:for-item="street" wx:key="id" class="win-rate-street">
@@ -55,7 +68,7 @@
         </view>
       </view>
     </view>
-    <view class="win-rate-seats" aria-label="玩家底牌">
+    <view class="win-rate-seats {{game === 'omaha' ? 'is-omaha' : ''}}" aria-label="玩家底牌">
       <view
         wx:for="{{players}}"
         wx:for-item="player"

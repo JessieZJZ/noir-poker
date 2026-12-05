@@ -22,7 +22,7 @@ import {
 } from './bot-profiles.js';
 import { raiseCaption } from './action-labels.js';
 import { botThinkingTime } from './bot-timing.js';
-import { chipUnitOf, isChipAmount } from './bet-sizing.js';
+import { chipUnitOf, isChipAmount, legalRaiseTo } from './bet-sizing.js';
 import { allInContext, estimateAllInEquity } from './bot-allin.js';
 import { publicActionContext } from './public-action-context.js';
 import { preparePublicRanges } from './public-ranges.js';
@@ -37,7 +37,19 @@ import {
   sanitizePlayerObservationProfile,
   publicReadForPlayer,
 } from './public-observations.js';
+import {
+  sanitizeVariant,
+  variantOf,
+  holeCardCount,
+  bettingOf,
+  limitBetSize,
+  LIMIT_BET_CAP,
+  SQUID_PAYMENT_BB,
+  SQUID_MIN_SEATS,
+} from './variants.js';
+import { omahaBotDecision, OMAHA_TRIALS } from './omaha-bot.js';
 export { publicReadForPlayer } from './public-observations.js';
+export { variantOf, sanitizeVariant } from './variants.js';
 export const SUITS = ['♠', '♥', '♣', '♦'];
 export const RANK_NAMES = [
   '高牌',
@@ -209,16 +221,49 @@ export function evaluate(cards) {
     cards: bestCards,
   };
 }
+// Omaha uses exactly two hole cards and three community cards: 6 × 10
+// five-card hands. Before three community cards exist only the hole is shown.
+export function evaluateOmaha(hole, board) {
+  if (board.length < 3) return evaluate(hole.length > 4 ? hole.slice(0, 4) : hole);
+  let best = null,
+    bestCards = [];
+  for (let a = 0; a < hole.length - 1; a++)
+    for (let b = a + 1; b < hole.length; b++)
+      for (let c = 0; c < board.length - 2; c++)
+        for (let d = c + 1; d < board.length - 1; d++)
+          for (let e = d + 1; e < board.length; e++) {
+            const picked = [hole[a], hole[b], board[c], board[d], board[e]],
+              score = evaluateFive(picked);
+            if (!best || compare(score, best) > 0) {
+              best = score;
+              bestCards = picked;
+            }
+          }
+  return {
+    score: best,
+    label: best[0] === 8 && best[1] === 14 ? '皇家同花顺' : RANK_NAMES[best[0]],
+    cards: bestCards,
+  };
+}
+// The best hand under a variant's rules; Hold'em may use any five cards.
+export function evaluateHand(hole, board, variant = 'holdem') {
+  return sanitizeVariant(variant) === 'omaha'
+    ? evaluateOmaha(hole, board)
+    : evaluate([...hole, ...board]);
+}
+// A seat's best hand under the game's variant.
+export const handFor = (g, p, board = g.board) => evaluateHand(p.hole, board, variantOf(g));
 // Practice games rise their blinds; scripted lessons pass `risingBlinds: false`.
 export function newGame(
   playerCount = 6,
   configuration = DEFAULT_STAKES,
-  { risingBlinds = true } = {},
+  { risingBlinds = true, variant = 'holdem' } = {},
 ) {
   if (!Number.isInteger(playerCount) || playerCount < 5 || playerCount > 9)
     throw Error('牌桌人数须为 5–9 人。');
   const stakes = validateStakes(configuration);
   return {
+    variant: sanitizeVariant(variant),
     stakes,
     chipUnit: stakes.chipUnit,
     smallBlind: stakes.smallBlind,
@@ -245,6 +290,7 @@ export function newGame(
         botHand: { vpip: false, pfr: false, pressureRecorded: false },
         out: false,
         place: null,
+        squid: false,
       })),
     dealer: playerCount - 1,
     hand: 0,
@@ -254,6 +300,9 @@ export function newGame(
     deck: [],
     currentBet: 0,
     minRaise: stakes.bigBlind,
+    streetBets: 0,
+    squidRound: 1,
+    squidSettlement: null,
     pending: [],
     actor: -1,
     phase: 'idle',
@@ -278,12 +327,14 @@ export function newGame(
     emotionMode: 'subtle',
   };
 }
-// A stakes change starts a fresh session; callers cancel their own async work.
-export function configureStakes(g, configuration) {
+// A stakes or variant change starts a fresh session; callers cancel their own
+// async work.
+export function configureStakes(g, configuration, variant = variantOf(g)) {
   const stakes = validateStakes(configuration);
-  if (sameStakes(g.stakes, stakes)) return false;
+  variant = sanitizeVariant(variant);
+  if (sameStakes(g.stakes, stakes) && variant === variantOf(g)) return false;
   const playerProfile = exportPlayerObservations(g);
-  const next = newGame(g.players.length, stakes);
+  const next = newGame(g.players.length, stakes, { variant });
   importPlayerObservations(next, playerProfile);
   next.difficulty = g.difficulty;
   next.emotionMode = g.emotionMode;
@@ -526,6 +577,9 @@ export function startHand(g) {
   g.phase = 'playing';
   g.currentBet = bigBlindOf(g);
   g.minRaise = bigBlindOf(g);
+  // The big blind is the first preflop bet (it counts toward the limit cap).
+  g.streetBets = 1;
+  g.squidSettlement = null;
   g.winners = [];
   g.payouts = [];
   g.pots = [];
@@ -560,7 +614,13 @@ export function startHand(g) {
   }
   g.refilled = false;
   const ring = seatedRing(g);
-  for (let round = 0; round < 2; round++) for (const p of ring) p.hole.push(g.deck.pop());
+  // Below the squid minimum the open round is void: every squid is returned.
+  if (squidActive(g) === false && g.players.some((p) => p.squid)) {
+    for (const p of g.players) p.squid = false;
+    log(g, `鱿鱼暂停 · 剩余不足 ${SQUID_MIN_SEATS} 人，本轮鱿鱼作废`, null, 'info');
+  }
+  for (let round = 0; round < holeCardCount(g); round++)
+    for (const p of ring) p.hole.push(g.deck.pop());
   const sb = ring.length === 2 ? g.dealer : ring[0].id,
     bb = ring.length === 2 ? ring[0].id : ring[1].id;
   pay(g.players[sb], g.smallBlind, chipUnitOf(g));
@@ -602,23 +662,42 @@ export function legalActions(g, id = g.actor) {
   const p = g.players[id];
   if (g.phase !== 'playing' || g.actor !== id || !p || !canAct(p)) return { enabled: false };
   assertChipState(g);
-  const owed = Math.max(0, g.currentBet - p.bet),
-    max = p.bet + p.stack,
-    min = g.currentBet === 0 ? bigBlindOf(g) : g.currentBet + g.minRaise;
+  const betting = bettingOf(g),
+    owed = Math.max(0, g.currentBet - p.bet),
+    stackMax = p.bet + p.stack,
+    min =
+      g.currentBet === 0
+        ? betting === 'limit'
+          ? limitBetSize(g.street, bigBlindOf(g))
+          : bigBlindOf(g)
+        : g.currentBet + g.minRaise;
+  // Pot limit: raise by at most the pot after calling. Fixed limit: exactly
+  // one bet of this street's size. A short stack may still go all in below it.
+  const cap =
+    betting === 'pot-limit'
+      ? Math.max(min, g.currentBet + potSize(g) + owed)
+      : betting === 'limit'
+        ? min
+        : stackMax;
+  const max = Math.min(stackMax, cap);
   const reopened = p.actedTo === null || g.currentBet - p.actedTo >= g.minRaise;
   const other = g.players.some((o) => o.id !== id && canAct(o));
+  const capped = betting === 'limit' && (g.streetBets || 0) >= LIMIT_BET_CAP;
   return {
     enabled: true,
     chipUnit: chipUnitOf(g),
+    betting,
     toCall: owed,
     callAmount: Math.min(p.stack, owed),
     canCheck: owed === 0,
     raiseReopened: reopened,
-    canRaise: max > g.currentBet && reopened && other,
+    canRaise: stackMax > g.currentBet && reopened && other && !capped,
+    ...(betting === 'limit' ? { betsCapped: capped, streetBets: g.streetBets || 0 } : {}),
     minRaiseTo: Math.min(min, max),
     fullRaiseTo: min,
     maxRaiseTo: max,
-    isShortAllin: max < min,
+    allInTo: stackMax,
+    isShortAllin: stackMax < min,
   };
 }
 export function act(g, id, action, amount) {
@@ -691,6 +770,8 @@ export function act(g, id, action, amount) {
     g.decisions.push({
       index: g.decisions.length,
       hand: g.hand,
+      variant: variantOf(g),
+      streetBets: g.streetBets || 0,
       street: g.street,
       position: seatPosition(g, id),
       hole: p.hole.map((c) => ({ ...c })),
@@ -773,6 +854,7 @@ export function act(g, id, action, amount) {
     const full = amount - old >= g.minRaise;
     if (full) {
       g.minRaise = amount - old;
+      g.streetBets = (g.streetBets || 0) + 1;
       g.pending = g.players.filter((o) => o.id !== id && canAct(o)).map((o) => o.id);
     } else
       for (const o of g.players)
@@ -836,7 +918,8 @@ export function advanceStreet(g) {
   const count = g.street === 1 ? 3 : 1;
   dealCommunityCards(g.board, g.deck, count);
   g.currentBet = 0;
-  g.minRaise = bigBlindOf(g);
+  g.minRaise = bettingOf(g) === 'limit' ? limitBetSize(g.street, bigBlindOf(g)) : bigBlindOf(g);
+  g.streetBets = 0;
   for (const p of g.players) {
     p.bet = 0;
     p.actedTo = null;
@@ -885,7 +968,7 @@ export function settle(g, showdown = true) {
     payouts = Array(g.players.length).fill(0),
     won = Array(g.players.length).fill(0);
   const ranks = new Map(
-    showdown ? live(g).map((p) => [p.id, evaluate([...p.hole, ...g.board])]) : [],
+    showdown ? live(g).map((p) => [p.id, evaluateHand(p.hole, g.board, variantOf(g))]) : [],
   );
   for (const refund of refunds) payouts[refund.id] += refund.amount;
   for (const pot of pots) {
@@ -932,7 +1015,7 @@ export function settle(g, showdown = true) {
       name: p.name,
       amount: won[p.id],
       profit: payouts[p.id] - p.total,
-      label: showdown ? evaluate([...p.hole, ...g.board]).label : '其余玩家均已弃牌',
+      label: showdown ? ranks.get(p.id).label : '其余玩家均已弃牌',
     }));
   g.potAtShowdown = won.reduce((sum, n) => sum + n, 0);
   g.showdown = showdown;
@@ -941,6 +1024,7 @@ export function settle(g, showdown = true) {
   g.stats.hands++;
   if (won[0] > 0) g.stats.wins++;
   g.players.forEach((p) => (p.stack += payouts[p.id]));
+  const squidLogs = settleSquid(g, won);
   eliminate(g);
   g.result =
     (pots.length > 1 ? '分池结算 · ' : '') +
@@ -973,6 +1057,7 @@ export function settle(g, showdown = true) {
       'info',
     );
   log(g, g.result, null, 'result');
+  for (const entry of squidLogs) log(g, ...entry);
   for (const p of g.players.slice(1)) {
     p.botStats.hands++;
     if (p.botHand.vpip) p.botStats.vpip++;
@@ -982,7 +1067,7 @@ export function settle(g, showdown = true) {
       log(g, `${p.name} 模拟状态：${MOOD_LABELS[event.kind]} · ${event.reason}`, p.id, 'info');
   }
   const observations = publicHandObservations({
-    dealtIds: g.players.filter((p) => p.hole.length === 2).map((p) => p.id),
+    dealtIds: g.players.filter((p) => p.hole.length > 0).map((p) => p.id),
     history: g.history,
     bigBlind: bigBlindOf(g),
   });
@@ -998,6 +1083,73 @@ export function settle(g, showdown = true) {
     }
   }
   return g;
+}
+// Squid runs with the squid variant while at least SQUID_MIN_SEATS seats
+// remain; null means the variant has no squid at all.
+export function squidActive(g) {
+  if (variantOf(g) !== 'squid') return null;
+  return g.players.filter((p) => !p.out).length >= SQUID_MIN_SEATS;
+}
+// Every seat that won chips from a pot (a refund is not a win) takes a squid
+// if it has none. When one seat still playing has no squid, it pays every
+// squid holder SQUID_PAYMENT_BB big blinds and a new round starts. A short
+// payer splits what it has in whole chips, odd chips going clockwise from the
+// button like pot splits. Seats that busted this hand do not take part.
+function settleSquid(g, won) {
+  const logs = [];
+  if (!squidActive(g)) return logs;
+  for (const p of g.players) {
+    if (won[p.id] > 0 && !p.squid && !p.out) {
+      p.squid = true;
+      logs.push([`${p.name} 赢得 1 只鱿鱼`, p.id, 'info']);
+    }
+  }
+  const playing = g.players.filter((p) => !p.out && p.stack > 0),
+    without = playing.filter((p) => !p.squid);
+  if (playing.length < SQUID_MIN_SEATS || without.length > 1) return logs;
+  const holders = playing.filter((p) => p.squid);
+  if (without.length === 1 && holders.length) {
+    const payer = without[0],
+      unit = chipUnitOf(g),
+      each = SQUID_PAYMENT_BB * bigBlindOf(g),
+      due = each * holders.length;
+    holders.sort(
+      (a, b) =>
+        ((a.id - g.dealer + g.players.length - 1) % g.players.length) -
+        ((b.id - g.dealer + g.players.length - 1) % g.players.length),
+    );
+    let payments;
+    if (payer.stack >= due) payments = holders.map((p) => ({ id: p.id, amount: each }));
+    else {
+      const chips = payer.stack / unit,
+        share = Math.floor(chips / holders.length),
+        remainder = chips % holders.length;
+      payments = holders.map((p, i) => ({
+        id: p.id,
+        amount: (share + (i < remainder ? 1 : 0)) * unit,
+      }));
+    }
+    const paid = payments.reduce((sum, p) => sum + p.amount, 0);
+    payer.stack -= paid;
+    for (const payment of payments) g.players[payment.id].stack += payment.amount;
+    g.squidSettlement = {
+      round: g.squidRound || 1,
+      payerId: payer.id,
+      each,
+      paid,
+      payments,
+    };
+    logs.push([
+      `鱿鱼第 ${g.squidRound || 1} 轮结束 · ${payer.name} 没有鱿鱼，向 ${holders.length} 位玩家共支付 ${compactChips(paid)} 筹码`,
+      payer.id,
+      'result',
+    ]);
+  } else
+    logs.push([`鱿鱼第 ${g.squidRound || 1} 轮结束 · 所有玩家都有鱿鱼，无人支付`, null, 'info']);
+  // Every seat still playing holds a squid (or one has just paid): start over.
+  for (const p of g.players) p.squid = false;
+  g.squidRound = (g.squidRound || 1) + 1;
+  return logs;
 }
 // Seats that lose every chip leave the game. Seats busting in the same hand
 // are ranked by the stack they started it with; equal stacks share a place.
@@ -1042,7 +1194,7 @@ export function forfeitHero(g) {
   const hero = g.players[0],
     sameHand =
       g.phase === 'done'
-        ? g.players.filter((p) => p.id !== 0 && p.out && p.stack === 0 && p.hole.length === 2)
+        ? g.players.filter((p) => p.id !== 0 && p.out && p.stack === 0 && p.hole.length > 0)
         : [];
   rankLeaving(g, [hero, ...sameHand]);
   const champion = crownLastSeat(g);
@@ -1104,9 +1256,16 @@ function refineCloseCall(first, price, legal, estimate) {
 }
 export function botDecision(g, random = Math.random, { trials, allInCache } = {}) {
   const p = g.players[g.actor],
-    legal = legalActions(g),
+    limitLegal = legalActions(g),
     rivals = Math.max(1, live(g).length - 1);
-  if (!p || !legal.enabled) throw Error('机器人当前不能行动。');
+  if (!p || !limitLegal.enabled) throw Error('机器人当前不能行动。');
+  if (variantOf(g) === 'omaha') return omahaDecision(g, p, limitLegal, rivals, random, trials);
+  // The Hold'em policy reads its maximum as the stack. Under fixed limit it
+  // still chooses whether to bet; the engine's fixed size is applied below.
+  const legal =
+    limitLegal.betting === 'limit' && limitLegal.enabled
+      ? { ...limitLegal, maxRaiseTo: limitLegal.allInTo }
+      : limitLegal;
   const score = evaluate([...p.hole, ...g.board]).score;
   const equityTrials = trials ?? (g.difficulty === 'hard' ? 52 : 28);
   if (!Number.isInteger(equityTrials) || equityTrials < 1)
@@ -1280,6 +1439,10 @@ export function botDecision(g, random = Math.random, { trials, allInCache } = {}
     g.emotionMode,
     random,
   );
+  // Fixed limit allows one raise size: the Hold'em policy picks whether to
+  // bet, the engine's legal amount decides how much.
+  if (decision.action === 'raise' && limitLegal.betting !== 'no-limit')
+    decision.amount = legalRaiseTo(decision.amount, limitLegal);
   return {
     ...decision,
     trace: {
@@ -1288,6 +1451,75 @@ export function botDecision(g, random = Math.random, { trials, allInCache } = {}
       observationSizing: { version: 1, largePreflopBB: PUBLIC_LARGE_PREFLOP_BB },
     },
   };
+}
+// Omaha bots see the same white-listed public view, plus their own four cards.
+function omahaDecision(g, p, legal, rivals, random, trials) {
+  const view = {
+    id: p.id,
+    variant: 'omaha',
+    hole: p.hole.map((c) => ({ ...c })),
+    board: g.board.map((c) => ({ ...c })),
+    street: g.street,
+    position: seatPosition(g, p.id),
+    botProfile: p.botProfile,
+    publicRead: publicReadForPlayer(g, p.id),
+    actionContext: publicActionContext(g, p.id),
+    count: seatedRing(g).length,
+    chipUnit: chipUnitOf(g),
+    bigBlind: bigBlindOf(g),
+    tournament: tournamentView(g),
+    inPosition:
+      Array.from(
+        { length: g.players.length },
+        (_, i) => g.players[(g.dealer + 1 + i) % g.players.length],
+      )
+        .filter(canAct)
+        .at(-1)?.id === p.id,
+    stack: p.stack,
+    bet: p.bet,
+    total: p.total,
+    pot: potSize(g),
+    currentBet: g.currentBet,
+    difficulty: g.difficulty,
+    legal,
+    rivals,
+    opponents: live(g)
+      .filter((o) => o.id !== p.id)
+      .map((o) => ({
+        id: o.id,
+        position: seatPosition(g, o.id),
+        botProfile: o.id ? o.botProfile : null,
+        stack: o.stack,
+        bet: o.bet,
+        total: o.total,
+        allin: o.allin,
+        actedTo: o.actedTo,
+      })),
+    equityTrials: trials ?? OMAHA_TRIALS[g.difficulty] ?? OMAHA_TRIALS.normal,
+    contestable: contestableAfterCall(g, p.id, legal.callAmount),
+    history: (g.history || []).map(({ id, street, action, amount, betLabel }) => ({
+      id,
+      street,
+      action,
+      amount,
+      ...(betLabel ? { betLabel } : {}),
+    })),
+  };
+  view.callPrice = {
+    cost: legal.callAmount,
+    contestable: view.pot + legal.callAmount,
+    odds: legal.callAmount / Math.max(1, view.pot + legal.callAmount),
+    refundDelta: 0,
+  };
+  return omahaBotDecision(view, {
+    axes: effectiveBotAxes(getBotProfile(p.botProfile), p.botMood, g.emotionMode),
+    mode: g.emotionMode,
+    mood: p.botMood,
+    profile: p.botProfile,
+    profileName: getBotProfile(p.botProfile).name,
+    random,
+    helpers: { deck: deckOfCards(), evaluateOmaha, compare },
+  });
 }
 
 // Opaque plans keep preselected actions and private timing factors off the UI.

@@ -309,6 +309,16 @@ const qaFixtures = {
     render();
     return publicState();
   },
+  // An Omaha or limit-squid hand that reaches the hero first.
+  variantTurn(variant, count = 5) {
+    fixtureGame(count, true);
+    game = newGame(count, game.stakes, { variant });
+    applyBotSettings(game, pendingBotSettings);
+    game.dealer = count - 4;
+    startHand(game);
+    render();
+    return publicState();
+  },
   heroTurn(count = 6, unequal = false, dealer) {
     fixtureGame(count, true);
     if (Number.isInteger(dealer)) game.dealer = dealer;

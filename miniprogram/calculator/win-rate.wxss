@@ -584,3 +584,47 @@ page {
     animation: none;
   }
 }
+/* Hold'em or Omaha; Omaha's four hole cards use smaller slots in one row. */
+.win-rate-game {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 10px;
+  padding: 3px;
+  background: #101a22;
+  border: 1px solid #2c3e4a;
+  border-radius: 999px;
+}
+.win-rate-game-option {
+  min-width: 84px;
+  height: 32px;
+  padding: 0 14px;
+  color: #9db1bb;
+  font-size: 13px;
+  line-height: 32px;
+  text-align: center;
+  border-radius: 999px;
+}
+.win-rate-game-option.is-selected {
+  color: #0b1a16;
+  font-weight: 600;
+  background: #6ee7c5;
+}
+.win-rate-seats.is-omaha .win-rate-hole {
+  gap: 3px;
+}
+.win-rate-seats.is-omaha .win-rate-hole .win-rate-slot {
+  width: 36px;
+  height: 51px;
+}
+@media (min-width: 601px) and (min-height: 601px) {
+  .win-rate-seats.is-omaha .win-rate-hole .win-rate-slot {
+    width: 43px;
+    height: 60px;
+  }
+}
+@media (max-width: 340px) {
+  .win-rate-seats.is-omaha .win-rate-hole .win-rate-slot {
+    width: 31px;
+    height: 44px;
+  }
+}

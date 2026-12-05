@@ -376,3 +376,62 @@ test('session falls back to labelled sampling on a runtime too slow to enumerate
   assert.ok(view.margin > 0);
   assert.ok(Math.abs(view.players.reduce((sum, p) => sum + p.result.equity, 0) - 1) < 1e-9);
 });
+
+test('Omaha equity and outs match a brute force over exactly two hole cards', async () => {
+  const { evaluateOmaha } = await import('../../src/engine/poker.js');
+  const hands = [cards('As Ah Ks Qh'), cards('Tc 9d 8c 7d')];
+  const board = cards('2s 7h 9s');
+  const result = finish(createWinRateRun({ hands, board }));
+  assert.equal(result.method, 'exact');
+  const known = new Set([...hands.flat(), ...board].map((c) => c.key));
+  const rest = deck.filter((c) => !known.has(c.key));
+  const wins = [0, 0];
+  let ties = 0,
+    total = 0;
+  for (let i = 0; i < rest.length; i++)
+    for (let j = i + 1; j < rest.length; j++) {
+      const full = [...board, rest[i], rest[j]];
+      const order = compare(
+        evaluateOmaha(hands[0], full).score,
+        evaluateOmaha(hands[1], full).score,
+      );
+      if (order > 0) wins[0]++;
+      else if (order < 0) wins[1]++;
+      else ties++;
+      total++;
+    }
+  assert.equal(result.samples, total);
+  assert.equal(percent(result.players[0].win), percent(wins[0] / total));
+  assert.equal(percent(result.players[1].win), percent(wins[1] / total));
+  assert.equal(percent(result.players[0].tie), percent(ties / total));
+  const outs = calculateOuts({ hands, board });
+  const leads = (id, cards) => {
+    const a = evaluateOmaha(hands[id], cards).score,
+      b = evaluateOmaha(hands[1 - id], cards).score;
+    return compare(a, b) > 0;
+  };
+  for (const id of [0, 1]) {
+    if (!outs[id]) continue;
+    assert.equal(leads(id, board), false, 'outs belong to a hand that is not ahead');
+    const expected = rest.filter((c) => leads(id, [...board, c])).map((c) => c.key);
+    assert.deepEqual(outs[id].map((c) => c.key).sort(), expected.sort());
+  }
+});
+
+test('the session switches between Hold’em and Omaha with empty hands', () => {
+  const session = createWinRateSession({ setTimer: () => 0, clearTimer: () => {} });
+  assert.equal(session.view().game, 'holdem');
+  assert.equal(session.view().players[0].cards.length, 2);
+  assert.equal(session.isEmpty(), true);
+  assert.equal(session.setGame('omaha'), true);
+  assert.equal(session.setGame('omaha'), false);
+  assert.equal(session.setGame('stud'), false);
+  const view = session.view();
+  assert.equal(view.game, 'omaha');
+  assert.ok(view.players.every((player) => player.cards.length === 4));
+  session.addOpponent();
+  assert.equal(session.view().players[2].cards.length, 4);
+  session.clear();
+  assert.equal(session.view().players.length, 2);
+  assert.equal(session.view().players[1].cards.length, 4);
+});

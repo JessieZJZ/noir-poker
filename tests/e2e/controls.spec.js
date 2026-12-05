@@ -154,7 +154,8 @@ test('icon controls and every dropdown remain centered on narrow and wide screen
         };
       }),
     );
-    expect(dropdowns).toHaveLength(12);
+    // Includes the game-type select added with Omaha and limit squid.
+    expect(dropdowns).toHaveLength(13);
     for (const dropdown of dropdowns) {
       expect(dropdown.appearance).toBe('none');
       expect(dropdown.image).toBe(dropdowns[0].image);

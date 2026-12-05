@@ -27,6 +27,7 @@ import { guaranteedBoardShare } from './strategy-facts.js';
 import { reviewStrategy, enrichStrategy } from './strategy-context.js';
 import { shortStackSpot, survivalCallSpot } from './tournament.js';
 import { spaceDeep, withoutRepeats, styleTagOnce, styleTagOnceInReview } from './typography.js';
+import { usesVariantReview, analyzeVariantDecision } from './variant-review.js';
 export { actionLabel } from '../engine/action-labels.js';
 export { callPrice } from './equity.js';
 export { startingTier, drawInfo } from './context.js';
@@ -80,6 +81,8 @@ export function analyzeDecision(
   } = {},
 ) {
   if (!Number.isInteger(trials) || trials < 1) throw Error('抽样次数必须是正整数。');
+  // Pot-limit Omaha and fixed-limit Hold'em use their own simpler review.
+  if (usesVariantReview(s)) return analyzeVariantDecision(s, { trials });
   const bigBlind = bigBlindOf(s);
   const price = callPrice(s),
     wide = sampleValue(s, price, trials, false),

@@ -165,6 +165,9 @@ export function createWinRatePage() {
     outsNote.hidden = !view.players.some((player) => player.result?.outs);
     add.disabled = !view.canAdd;
     dialog.dataset.status = view.status;
+    dialog.dataset.game = view.game;
+    for (const button of dialog.querySelectorAll('[data-game]'))
+      button.setAttribute('aria-checked', String(button.dataset.game === view.game));
     dialog.toggleAttribute('data-picking', Boolean(view.target));
     if (view.target) {
       setLocalizedHTML(title, pickerTitle(view));
@@ -196,7 +199,8 @@ export function createWinRatePage() {
     const element = event.target.closest('button');
     if (!element) return;
     const { dataset } = element;
-    if ('board' in dataset) session.openBoard(Number(dataset.board));
+    if ('game' in dataset) session.setGame(dataset.game);
+    else if ('board' in dataset) session.openBoard(Number(dataset.board));
     else if ('player' in dataset) session.openPlayer(Number(dataset.player), Number(dataset.card));
     else if ('remove' in dataset) session.removeOpponent(Number(dataset.remove));
   });
@@ -223,8 +227,10 @@ export function createWinRatePage() {
   document.addEventListener('noir:locale-changed', render);
   window.addEventListener('resize', revealTarget);
   return {
-    open() {
+    // An untouched calculator opens on the table's game: Omaha at an Omaha table.
+    open(game) {
       if (dialog.open) return;
+      if (game && session.isEmpty()) session.setGame(game === 'omaha' ? 'omaha' : 'holdem');
       scrollLock.open();
       historyEntry.open();
       session.resume();

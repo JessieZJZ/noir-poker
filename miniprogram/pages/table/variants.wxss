@@ -1,0 +1,84 @@
+/* Game variants on WeChat: squid markers, the fixed-limit note and the
+   overlapped four-card Omaha hands. Mirrors src/styles/variants.css. */
+.squid-badge {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PGNpcmNsZSBjeD0iOCIgY3k9IjgiIHI9IjcuMyIgZmlsbD0iIzBiMTQxYiIgc3Ryb2tlPSIjZmY4ZmEzIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxwYXRoIGQ9Ik04IDIuNUMxMC4zIDQuMyAxMSA2LjMgMTEgOC43SDVDNSA2LjMgNS43IDQuMyA4IDIuNVoiIGZpbGw9IiNmZjhmYTMiLz48cGF0aCBkPSJNNS43IDguN0M1LjUgMTAuNCA0LjcgMTEuNCA0LjEgMTIuNU03LjEgOC43QzcuMSAxMC42IDYuNyAxMS45IDYuNSAxMy4yTTguOSA4LjdDOC45IDEwLjYgOS4zIDExLjkgOS41IDEzLjJNMTAuMyA4LjdDMTAuNSAxMC40IDExLjMgMTEuNCAxMS45IDEyLjUiIHN0cm9rZT0iI2ZmOGZhMyIgc3Ryb2tlLXdpZHRoPSIxLjEiIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjciIGN5PSI2LjciIHI9Ii42NSIgZmlsbD0iIzBiMTQxYiIvPjxjaXJjbGUgY3g9IjkiIGN5PSI2LjciIHI9Ii42NSIgZmlsbD0iIzBiMTQxYiIvPjwvc3ZnPg==');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: 0 0 8px 1px rgba(255, 143, 163, 0.55);
+  pointer-events: none;
+  flex: none;
+}
+.squid-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffb3c0;
+  font-size: 11px;
+  white-space: nowrap;
+  flex: none;
+}
+.squid-status .squid-badge {
+  width: 13px;
+  height: 13px;
+}
+/* The squid shares the avatar's cell, opposite the emotion badge. */
+.web-phone-layout .seat .seat-body > .seat-squid-badge {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: 2 / 4;
+  align-self: start;
+  justify-self: end;
+  width: calc(var(--player-avatar) * 0.56);
+  height: calc(var(--player-avatar) * 0.56);
+  margin: calc(var(--player-avatar) * -0.22) calc(var(--player-avatar) * -0.22) 0 0;
+}
+.hero-squid-badge {
+  margin-left: 6px;
+  vertical-align: -2px;
+}
+/* Fixed-limit hands have one bet size, so the note takes the slider's place. */
+.limit-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 54px;
+  padding: 0 6px;
+  text-align: center;
+  color: #9fb0b8;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.seat-hole.hole-four {
+  gap: 0;
+}
+.seat-hole.hole-four .card-back + .card-back {
+  margin-left: -14px;
+}
+.seat-hole.hole-four .mini-card + .mini-card {
+  margin-left: -17px;
+}
+/* Revealed four-card hands carry a shadow and winning-card outlines, so they
+   sit 4px lower than Hold'em's flush fit under the hint line. The offset
+   leaves the shared transform and flip animation untouched. */
+.seat-hole.hole-four .mini-card {
+  top: 4px;
+  box-shadow: -2px 1px 5px rgba(0, 0, 0, 0.45);
+}
+.hero-cards.hero-cards-four {
+  gap: 0;
+}
+.hero-cards.hero-cards-four .hero-card {
+  box-shadow: -3px 2px 8px rgba(0, 0, 0, 0.45);
+}
+.hint-slot .squid-status {
+  margin-left: auto;
+}
+.hint-slot .blind-progress + .squid-status {
+  margin-left: 0;
+}

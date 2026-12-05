@@ -10,7 +10,9 @@ const EXACT_BUDGET_MS = 3000;
 const SAMPLE_BUDGET_MS = 1500;
 const SAMPLE_TRIALS = 400000;
 
-const emptyPlayer = (id) => ({ id, cards: [null, null] });
+// Hold'em players hold two cards, Omaha players four.
+export const WIN_RATE_GAMES = Object.freeze({ holdem: 2, omaha: 4 });
+const emptyPlayer = (id, size = 2) => ({ id, cards: Array(size).fill(null) });
 
 // Web and WeChat render this one model, so selection, auto-advance and the
 // cancellation of a stale calculation cannot drift between platforms.
@@ -20,8 +22,10 @@ export function createWinRateSession({
   clearTimer = clearTimeout,
   now = () => Date.now(),
 } = {}) {
-  let nextId = 2,
-    players = [emptyPlayer(0), emptyPlayer(1)],
+  let game = 'holdem',
+    size = WIN_RATE_GAMES.holdem,
+    nextId = 2,
+    players = [emptyPlayer(0, size), emptyPlayer(1, size)],
     board = Array(5).fill(null),
     target = null,
     run = null,
@@ -156,7 +160,7 @@ export function createWinRateSession({
     },
     addOpponent() {
       if (players.length >= MAX_WIN_RATE_PLAYERS) return;
-      players = [...players, emptyPlayer(nextId++)];
+      players = [...players, emptyPlayer(nextId++, size)];
       changed();
     },
     removeOpponent(id) {
@@ -164,9 +168,18 @@ export function createWinRateSession({
       players = players.filter((player) => player.id !== id);
       changed();
     },
+    // Switching between Hold'em and Omaha starts again with empty hands.
+    setGame(value) {
+      if (!Object.hasOwn(WIN_RATE_GAMES, value) || value === game) return false;
+      game = value;
+      size = WIN_RATE_GAMES[value];
+      this.clear();
+      return true;
+    },
+    isEmpty: () => !cards().length && players.length === 2,
     clear() {
       nextId = 2;
-      players = [emptyPlayer(0), emptyPlayer(1)];
+      players = [emptyPlayer(0, size), emptyPlayer(1, size)];
       board = Array(5).fill(null);
       target = null;
       changed();
@@ -183,6 +196,7 @@ export function createWinRateSession({
     },
     view() {
       return {
+        game,
         board: [...board],
         target: target && { ...target },
         selected: targetCard()?.key ?? null,

@@ -30,7 +30,9 @@ function createRecordNavigation({ api, pages }) {
       if (pending) return false;
       const game = pages().find((page) => route(page) === 'pages/table/table');
       if (game) game._browsingRecords = true;
-      return transition('navigateTo', { url: '/calculator/win-rate', fail });
+      // An Omaha table opens the calculator with four-card hands.
+      const query = game?.data?.variant === 'omaha' ? '?game=omaha' : '';
+      return transition('navigateTo', { url: `/calculator/win-rate${query}`, fail });
     },
     returnToGame() {
       const stack = pages();

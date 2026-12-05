@@ -55,7 +55,8 @@ import {
   potSize,
   currentPots,
   rankText,
-  evaluate,
+  handFor,
+  squidActive,
   importPlayerObservations,
   exportPlayerObservations,
 } from '../engine/poker.js';
@@ -70,6 +71,14 @@ import {
   toggleMixedLineup,
 } from '../engine/bot-profiles.js';
 import { chipUnitOf, legalRaiseTo } from '../engine/bet-sizing.js';
+import {
+  sanitizeVariant,
+  variantOf,
+  holeCardCount,
+  VARIANT_NAMES,
+  VARIANT_DESCRIPTIONS,
+  GAME_VARIANTS,
+} from '../engine/variants.js';
 import {
   createReviewInput,
   analyzeDecision,
@@ -89,6 +98,7 @@ const cardView = (card) => ({
 });
 const format = compactChips;
 const defaults = () => ({
+  variant: 'holdem',
   playerCount: 5,
   stakes: sanitizeStakes(),
   difficulty: 'normal',
@@ -100,6 +110,7 @@ const defaults = () => ({
 });
 const sanitize = (value) => ({
   ...defaults(),
+  variant: sanitizeVariant(value?.variant),
   stakes: sanitizeStakes(value?.stakes),
   playerCount:
     Number.isInteger(value?.playerCount) && value.playerCount >= 5 && value.playerCount <= 9
@@ -176,7 +187,7 @@ export function createWechatController({
   });
   let game = readOnlyAttempt
       ? JSON.parse(JSON.stringify(readOnlyAttempt.snapshot))
-      : resumed || newGame(settings.playerCount, settings.stakes),
+      : resumed || newGame(settings.playerCount, settings.stakes, { variant: settings.variant }),
     raiseTo = game.bigBlind * 3,
     timer = null,
     pendingBot = null,
@@ -217,6 +228,7 @@ export function createWechatController({
     farewell = null,
     tableNotice = null,
     noticeHold = false,
+    squidToastKey = '',
     effectEpoch = 0;
   // A callback already handed to the platform cannot outlive its cancellation.
   function later(fn, ms) {
@@ -387,6 +399,59 @@ export function createWechatController({
       render();
     }, 24000);
   }
+  // A squid payment is announced once per settled hand, as on Web.
+  function squidToast() {
+    const paid = game.phase === 'done' ? game.squidSettlement : null,
+      key = paid ? `${game.hand}:${game.replayAttempt || 0}:${paid.round}` : '';
+    if (!paid || key === squidToastKey || readOnlyAttempt) return;
+    squidToastKey = key;
+    const payer = game.players[paid.payerId];
+    toast(
+      paid.payerId === 0
+        ? `你没有鱿鱼，向 ${paid.payments.length} 位玩家共支付 ${format(paid.paid)} 筹码`
+        : `${payer.name} 没有鱿鱼，向每位鱿鱼持有者支付 ${format(paid.payments[0]?.amount ?? 0)} 筹码`,
+    );
+  }
+  // Squid status, fixed-limit sizing and variant copy shown on the table.
+  function variantView(legal) {
+    const variant = variantOf(game),
+      squidLive = squidActive(game),
+      without = game.players.filter((p) => !p.out && !p.squid).length,
+      fixedLimit = variant === 'squid';
+    const limitNote = !fixedLimit
+      ? ''
+      : legal.enabled && legal.betsCapped
+        ? `有限注：本轮已达 4 注上限，只能跟注或弃牌`
+        : `有限注：每次下注或加注固定 ${format(game.street >= 2 ? game.bigBlind * 2 : game.bigBlind)} · 本轮已有 ${game.streetBets || 0} / 4 注`;
+    return {
+      variant,
+      variantName: VARIANT_NAMES[variant],
+      holeCount: holeCardCount(game),
+      fixedLimit,
+      limitNote,
+      allPresetLabel: variant === 'omaha' ? '最大' : '全下',
+      squidMode: variant === 'squid',
+      heroSquid: !!squidLive && !!game.players[0].squid && !game.players[0].out,
+      squidStatus:
+        squidLive === null
+          ? null
+          : {
+              active: squidLive,
+              text: squidLive ? `${without} 人未得` : '暂停',
+              detail: squidLive
+                ? `鱿鱼第 ${game.squidRound || 1} 轮 · ${without} 人还没有鱿鱼`
+                : '鱿鱼暂停 · 剩余不足 3 人',
+            },
+      variantOptions: GAME_VARIANTS.map((id) => VARIANT_NAMES[id]),
+      variantIndex: GAME_VARIANTS.indexOf(settings.variant),
+      variantDescription: VARIANT_DESCRIPTIONS[settings.variant],
+      pendingVariant: settings.variant !== variant,
+      variantNotice:
+        settings.variant !== variant
+          ? `下一手切换为${VARIANT_NAMES[settings.variant]} · 筹码恢复 ${format(settings.stakes.startingStack)}，统计重新开始`
+          : '',
+    };
+  }
   function render() {
     if (disposed) return;
     if (!tutorial) {
@@ -394,6 +459,7 @@ export function createWechatController({
       records?.capture(game);
       const notice = records?.takeNotice();
       if (notice) toast(notice);
+      squidToast();
       if (celebrate()) return render();
     }
     updateHint();
@@ -421,8 +487,7 @@ export function createWechatController({
     const nextEntryHand = records?.nextHandIdentity(game, { newSession });
     const dealing = dealGate.pending;
     const displayBoard = game.practiceBoard || game.board;
-    const heroBest =
-      done && game.board.length === 5 ? evaluate([...hero.hole, ...game.board]) : null;
+    const heroBest = done && game.board.length === 5 ? handFor(game, hero) : null;
     const board = displayBoard.map((card) => ({
       ...cardView(card),
       best:
@@ -438,8 +503,7 @@ export function createWechatController({
       const revealed = done
         ? (peeked.get(player.id) ?? (game.revealed && !player.folded))
         : !!game.revealed && !player.folded;
-      const best =
-        revealed && game.board.length === 5 ? evaluate([...player.hole, ...game.board]) : null;
+      const best = revealed && game.board.length === 5 ? handFor(game, player) : null;
       const retained = visibleRecentAction(game, player);
       const rawAction =
         player.out && !player.hole.length
@@ -466,6 +530,7 @@ export function createWechatController({
       const out = !!player.out && !player.hole.length;
       return {
         id: player.id,
+        squid: variantOf(game) === 'squid' && !!player.squid && !player.out,
         tutorialFocus: !!coach?.focus.includes(`seat:${player.id}`),
         name: player.name,
         out,
@@ -556,6 +621,7 @@ export function createWechatController({
       rebuyBurst: rebuying ? `+${format(rebuying.added)}` : '',
       nextLabel: game.over ? '下一局' : needsHeroRebuy(game) ? '补充筹码' : '下一手',
       premium,
+      ...variantView(legal),
       ceremony: ceremony ? { ...ceremony } : null,
       confetti,
       farewell: farewell ? { ...farewell } : null,
@@ -863,10 +929,13 @@ export function createWechatController({
     if (
       game.over ||
       game.players.length !== settings.playerCount ||
+      variantOf(game) !== settings.variant ||
       !sameStakes(settings.stakes, game.stakes)
     ) {
       records?.abandon(game);
-      game = playerObservations.restore(newGame(settings.playerCount, settings.stakes));
+      game = playerObservations.restore(
+        newGame(settings.playerCount, settings.stakes, { variant: settings.variant }),
+      );
       newSession = true;
     }
     // A refill left pending when the app closed is completed before dealing.
@@ -979,9 +1048,15 @@ export function createWechatController({
   }
   function refreshWaitingTable() {
     if (game.phase !== 'idle') return;
-    if (game.players.length !== settings.playerCount || !sameStakes(game.stakes, settings.stakes)) {
+    if (
+      game.players.length !== settings.playerCount ||
+      variantOf(game) !== settings.variant ||
+      !sameStakes(game.stakes, settings.stakes)
+    ) {
       playerObservations?.capture(game);
-      game = playerObservations.restore(newGame(settings.playerCount, settings.stakes));
+      game = playerObservations.restore(
+        newGame(settings.playerCount, settings.stakes, { variant: settings.variant }),
+      );
       game.history = [];
     }
     game.difficulty = settings.difficulty;
@@ -1160,7 +1235,9 @@ export function createWechatController({
       newSession = true;
       cancelBots();
       cancelReview();
-      game = playerObservations.restore(newGame(settings.playerCount, settings.stakes));
+      game = playerObservations.restore(
+        newGame(settings.playerCount, settings.stakes, { variant: settings.variant }),
+      );
       freshHand();
     },
     setStakes,

@@ -1,4 +1,4 @@
-import { evaluate, seatPosition, currentPots } from '../engine/poker.js';
+import { handFor, seatPosition, currentPots } from '../engine/poker.js';
 import { compactActionAmounts } from '../engine/chip-format.js';
 import { getBotProfile, MOOD_LABELS } from '../engine/bot-profiles.js';
 import {
@@ -119,8 +119,7 @@ export function renderOpponentSeats(
       const winner = g.winners.find((w) => w.id === p.id),
         isWinner = !!winner,
         reveal = isSeatHandVisible(p),
-        rank =
-          reveal && !p.folded && g.board.length === 5 ? evaluate([...p.hole, ...g.board]) : null,
+        rank = reveal && !p.folded && g.board.length === 5 ? handFor(g, p) : null,
         [x, y] = SEAT_ANCHORS[count][p.id - 1];
       const rankMarkup =
         rank || winner
@@ -140,7 +139,7 @@ export function renderOpponentSeats(
         crownedId === p.id
           ? `<span class="champion-trophy seat-champion-trophy ${x < 50 ? 'trophy-right' : 'trophy-left'} ${crownPending ? 'trophy-pending' : ''}" title="冠军">${TROPHY_MARKUP}</span>`
           : '';
-      return `<div class="seat seat-${p.id} ${y === 0 ? 'seat-crown' : ''} ${x < 25 ? 'seat-left' : x > 75 ? 'seat-right' : ''} ${p.folded ? 'folded' : ''} ${p.out && !p.hole.length ? 'seat-out' : ''} ${crownedId === p.id ? 'is-champion' : ''} ${g.actor === p.id && !dealing ? 'thinking' : ''} ${isWinner ? 'winner' : ''}" data-player="${p.id}" data-profile="${escape(p.botProfile)}" data-mood="${escape(mood)}" style="left:${x}%;top:${y}%"><div id="seat-hand-${p.id}" class="mini-cards ${reveal ? 'revealed-cards' : ''}">${reveal ? p.hole.map((c, i) => card(c, { small: true, animate: arriving, delay: i * 140, best: !!rank && rank.cards.some((best) => best.key === c.key) })).join('') : p.hole.map((c, i) => `<span class="card-back ${newHand ? 'card-deal' : ''}" style="--delay:${p.id * 65 + i * 140}ms" aria-label="对手底牌"></span>`).join('')}</div><div class="seat-profile">${trophy}<span class="avatar avatar-${p.id - 1} ${moodShown ? `has-mood mood-${mood}` : ''}" title="${escape(title)}" aria-label="${escape(title)}">${portraitContent(profile.id, profiles[p.id])}${moodShown ? `<i class="mood-badge mood-live mood-${mood}" aria-hidden="true"></i>` : ''}</span><div><strong><span class="seat-name-label">${escape(p.name)}</span>${positionBadge(g, p.id)}<span class="seat-inspect-slot">${g.phase === 'done' && p.hole.length ? `<button class="seat-peek" data-peek-player="${p.id}" title="${reveal ? '收起底牌' : '查看底牌'}" aria-label="${reveal ? '收起' : '查看'} ${escape(p.name)} 的底牌" aria-pressed="${!!reveal}" aria-controls="seat-hand-${p.id}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10C4 6 7 5 10 5C13 5 16 6 18 10C16 14 13 15 10 15C7 15 4 14 2 10Z"/><circle cx="10" cy="10" r="2.5"/></svg></button>` : ''}</span></strong><span class="seat-style-label" data-style-profile="${profile.id}" data-full-name="${escape(profile.name)}" data-style-tag="${escape(profile.abbr)}" aria-label="${escape(p.name)} 本手风格：${profile.name}">${profile.abbr}</span><span class="seat-bankroll"><span class="seat-stack">${format(p.stack)}</span></span></div></div><div class="seat-rank-slot">${rankMarkup}</div><div class="seat-action" aria-label="${escape(p.name)} 的最近行动">${renderSeatAction(g, p, { dealing })}</div></div>`;
+      return `<div class="seat seat-${p.id} ${y === 0 ? 'seat-crown' : ''} ${x < 25 ? 'seat-left' : x > 75 ? 'seat-right' : ''} ${p.folded ? 'folded' : ''} ${p.out && !p.hole.length ? 'seat-out' : ''} ${crownedId === p.id ? 'is-champion' : ''} ${g.actor === p.id && !dealing ? 'thinking' : ''} ${isWinner ? 'winner' : ''}" data-player="${p.id}" data-profile="${escape(p.botProfile)}" data-mood="${escape(mood)}" style="left:${x}%;top:${y}%"><div id="seat-hand-${p.id}" class="mini-cards ${reveal ? 'revealed-cards' : ''}">${reveal ? p.hole.map((c, i) => card(c, { small: true, animate: arriving, delay: i * 140, best: !!rank && rank.cards.some((best) => best.key === c.key) })).join('') : p.hole.map((c, i) => `<span class="card-back ${newHand ? 'card-deal' : ''}" style="--delay:${p.id * 65 + i * 140}ms" aria-label="对手底牌"></span>`).join('')}</div><div class="seat-profile">${trophy}<span class="avatar avatar-${p.id - 1} ${moodShown ? `has-mood mood-${mood}` : ''}" title="${escape(title)}" aria-label="${escape(title)}">${portraitContent(profile.id, profiles[p.id])}${moodShown ? `<i class="mood-badge mood-live mood-${mood}" aria-hidden="true"></i>` : ''}${p.squid && !p.out ? `<i class="squid-badge" role="img" aria-label="${escape(p.name)} 已有鱿鱼" title="已有鱿鱼"></i>` : ''}</span><div><strong><span class="seat-name-label">${escape(p.name)}</span>${positionBadge(g, p.id)}<span class="seat-inspect-slot">${g.phase === 'done' && p.hole.length ? `<button class="seat-peek" data-peek-player="${p.id}" title="${reveal ? '收起底牌' : '查看底牌'}" aria-label="${reveal ? '收起' : '查看'} ${escape(p.name)} 的底牌" aria-pressed="${!!reveal}" aria-controls="seat-hand-${p.id}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10C4 6 7 5 10 5C13 5 16 6 18 10C16 14 13 15 10 15C7 15 4 14 2 10Z"/><circle cx="10" cy="10" r="2.5"/></svg></button>` : ''}</span></strong><span class="seat-style-label" data-style-profile="${profile.id}" data-full-name="${escape(profile.name)}" data-style-tag="${escape(profile.abbr)}" aria-label="${escape(p.name)} 本手风格：${profile.name}">${profile.abbr}</span><span class="seat-bankroll"><span class="seat-stack">${format(p.stack)}</span></span></div></div><div class="seat-rank-slot">${rankMarkup}</div><div class="seat-action" aria-label="${escape(p.name)} 的最近行动">${renderSeatAction(g, p, { dealing })}</div></div>`;
     })
     .join('');
 }
@@ -155,7 +154,7 @@ export function createSnapshotSurface(template, g, { sessionNumber, visible, pee
     board = g.practiceBoard || g.board,
     best =
       g.showdown && !hero.folded
-        ? new Set(evaluate([...hero.hole, ...g.board]).cards.map((card) => card.key))
+        ? new Set(handFor(g, hero).cards.map((card) => card.key))
         : new Set();
   query('.tutorial-coach')?.remove();
   surface.classList.add('records-game-surface');
@@ -236,9 +235,7 @@ export function createSnapshotSurface(template, g, { sessionNumber, visible, pee
   setLocalizedHTML(
     rank,
     (winner ? winnerIcon : '') +
-      (showRank
-        ? (hero.folded ? '已弃牌 · ' : '') + evaluate([...hero.hole, ...g.board]).label
-        : '获胜'),
+      (showRank ? (hero.folded ? '已弃牌 · ' : '') + handFor(g, hero).label : '获胜'),
   );
   if (winner) {
     setLocalizedAttribute(rank, 'aria-label', `你 获得底池 ${format(winner.amount)} 筹码`);

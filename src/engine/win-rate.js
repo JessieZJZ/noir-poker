@@ -68,6 +68,35 @@ export function cardMasks(cards) {
 }
 const scoreHand = (hand, board) =>
   handStrength(hand[0] | board[0], hand[1] | board[1], hand[2] | board[2], hand[3] | board[3]);
+// Omaha: exactly two of the four hole cards with three community cards.
+const omahaPairs = (hole) => {
+  const pairs = [];
+  for (let a = 0; a < hole.length - 1; a++)
+    for (let b = a + 1; b < hole.length; b++) pairs.push(cardMasks([hole[a], hole[b]]));
+  return pairs;
+};
+function boardTriples(cards) {
+  const triples = [];
+  for (let a = 0; a < cards.length - 2; a++)
+    for (let b = a + 1; b < cards.length - 1; b++)
+      for (let c = b + 1; c < cards.length; c++) {
+        const mask = [0, 0, 0, 0];
+        for (const [suit, bit] of [cards[a], cards[b], cards[c]]) mask[suit] |= bit;
+        triples.push(mask);
+      }
+  return triples;
+}
+function omahaStrength(pairs, triples) {
+  let best = -1;
+  for (const p of pairs)
+    for (const t of triples) {
+      const score = handStrength(p[0] | t[0], p[1] | t[1], p[2] | t[2], p[3] | t[3]);
+      if (score > best) best = score;
+    }
+  return best;
+}
+const cardBits = (card) => [card.suit, 1 << (card.rank - 2)];
+export const isOmahaHands = (hands) => hands.some((hand) => hand.length === 4);
 function combinations(n, k) {
   let total = 1;
   for (let i = 1; i <= k; i++) total = (total * (n - k + i)) / i;
@@ -107,20 +136,26 @@ export function createWinRateRun(
     picked = [...Array(needed).keys()],
     order = deck.map((_, index) => index),
     random = mulberry(seed),
-    runout = [0, 0, 0, 0];
+    runout = [0, 0, 0, 0],
+    omaha = isOmahaHands(hands),
+    pairs = omaha ? hands.map(omahaPairs) : null,
+    community = board.map(cardBits);
   let done = 0;
 
   function tally() {
     let best = -1,
       count = 0;
+    const triples = omaha ? boardTriples(community) : null;
     for (let i = 0; i < masks.length; i++) {
       const hand = masks[i],
-        score = handStrength(
-          hand[0] | runout[0],
-          hand[1] | runout[1],
-          hand[2] | runout[2],
-          hand[3] | runout[3],
-        );
+        score = omaha
+          ? omahaStrength(pairs[i], triples)
+          : handStrength(
+              hand[0] | runout[0],
+              hand[1] | runout[1],
+              hand[2] | runout[2],
+              hand[3] | runout[3],
+            );
       if (score > best) {
         best = score;
         count = 0;
@@ -134,12 +169,14 @@ export function createWinRateRun(
   }
   function deal(index) {
     runout[suits[index]] |= bits[index];
+    if (omaha) community.push([suits[index], bits[index]]);
   }
   function resetRunout() {
     runout[0] = base[0];
     runout[1] = base[1];
     runout[2] = base[2];
     runout[3] = base[3];
+    if (omaha) community.length = board.length;
   }
   function enumerate() {
     resetRunout();
@@ -187,9 +224,14 @@ export function createWinRateRun(
 // The sole leader needs none, so it reports null like a street without outs.
 export function calculateOuts({ hands, board, dead = [] }) {
   if (board.length !== 3 && board.length !== 4) return hands.map(() => null);
-  const base = cardMasks(board),
+  const omaha = isOmahaHands(hands),
+    pairs = omaha ? hands.map(omahaPairs) : null,
+    community = board.map(cardBits),
+    base = cardMasks(board),
     masks = hands.map(cardMasks),
-    current = masks.map((hand) => scoreHand(hand, base)),
+    current = omaha
+      ? pairs.map((hand) => omahaStrength(hand, boardTriples(community)))
+      : masks.map((hand) => scoreHand(hand, base)),
     best = Math.max(...current),
     leaders = current.filter((score) => score === best).length,
     outs = current.map((score) => (score === best && leaders === 1 ? null : []));
@@ -199,7 +241,10 @@ export function calculateOuts({ hands, board, dead = [] }) {
   for (const card of cards) {
     const next = [...base];
     next[card.suit] |= 1 << (card.rank - 2);
-    const scores = masks.map((hand) => scoreHand(hand, next)),
+    const triples = omaha ? boardTriples([...community, cardBits(card)]) : null;
+    const scores = omaha
+        ? pairs.map((hand) => omahaStrength(hand, triples))
+        : masks.map((hand) => scoreHand(hand, next)),
       top = Math.max(...scores);
     if (scores.filter((score) => score === top).length === 1) outs[scores.indexOf(top)]?.push(card);
   }

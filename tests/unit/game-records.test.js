@@ -662,3 +662,39 @@ test('an empty or unreadable index never deletes files that may belong to anothe
   assert.equal(snapshots.get('other-project-hand'), raw);
   assert.deepEqual(snapshots.keys(), ['other-project-hand']);
 });
+
+for (const variant of ['omaha', 'squid'])
+  test(`${variant} hands are saved, reopened and kept in their own session`, () => {
+    const storage = memory(),
+      store = records(storage),
+      game = newGame(5, stakes, { variant });
+    startHand(game);
+    store.begin(game);
+    let count = 0;
+    while (game.phase !== 'done') {
+      assert.ok(++count < 1000);
+      if (game.phase === 'between') advanceStreet(game);
+      else if (game.actor === 0) act(game, 0, 'call');
+      else playBotTurn(game);
+    }
+    store.capture(game);
+    const reloaded = records(storage);
+    assert.equal(reloaded.takeNotice(), null);
+    const session = reloaded.sessions()[0];
+    assert.equal(session.variant, variant);
+    const saved = session.attempts[0];
+    assert.ok(saved.snapshot, 'the saved hand reopens');
+    assert.equal(saved.snapshot.variant, variant);
+    assert.equal(saved.snapshot.players[0].hole.length, variant === 'omaha' ? 4 : 2);
+    assert.deepEqual(createReviewInput(saved.snapshot), createReviewInput(game));
+    // A hand with the wrong number of hole cards for its game is rejected.
+    const id = tamperSnapshot(storage, (snapshot) => {
+      snapshot.players[0].hole = snapshot.players[0].hole.slice(0, variant === 'omaha' ? 2 : 1);
+    });
+    assert.equal(records(storage).getAttempt(id).snapshot, null);
+    // Another game type starts a new session.
+    const holdem = newGame(5, stakes);
+    startHand(holdem);
+    reloaded.begin(holdem);
+    assert.equal(reloaded.sessions().length, 2);
+  });

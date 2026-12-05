@@ -1507,6 +1507,7 @@ test('returning restores all saved options before the first fresh hand, includin
     playerCount: 9,
     difficulty: 'hard',
     stakes: { smallBlind: 100, bigBlind: 200, startingStack: 20000, chipUnit: 100 },
+    variant: 'holdem',
   });
   await page.locator('#opponents-button').click();
   await expect(page.locator('#emotion-mode')).toHaveValue('lively');
