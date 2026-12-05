@@ -1,3 +1,4 @@
+import { setProUnlocked } from './pro.mjs';
 import { scrollPage, tableScrollOffset } from './table-scroll.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -51,6 +52,7 @@ report.personaStylePolicy = {
 let mini;
 try {
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9432' });
+  await setProUnlocked(mini);
   mini.on('exception', (exception) => report.exceptions.push(exception));
   await mini.evaluate(() => {
     getApp().__noirTurnVibrations = [];

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import * as wechatPro from '../../src/platform/wechat-pro.js';
 import assert from 'node:assert/strict';
 import {
   createMusicController,
@@ -533,7 +534,11 @@ test('WeChat begins loading music on launch before the table is ready and preser
     const require = (name) =>
       name.includes('background-music')
         ? { createWechatBackgroundMusic }
-        : { WECHAT_SETTINGS_KEY: 'settings' };
+        : name.endsWith('/wechat-pro.js')
+          ? wechatPro
+          : name === './pro-config.js'
+            ? {}
+            : { WECHAT_SETTINGS_KEY: 'settings' };
     require.async = async () => {
       loads++;
       return '/music/background-music.m4a';

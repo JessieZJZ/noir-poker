@@ -10,6 +10,25 @@ const {
   watchWindow,
   stopWindowWatch,
 } = require('../../device-orientation.js');
+// NOIR PRO: the tables and records page normally open this page only when
+// unlocked. A reader who arrives locked (a shared link, a refund) goes back to
+// the table, where the paywall opens; single-page mode (opened from Moments)
+// cannot navigate, so it explains instead.
+function leaveIfLocked(navigation) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (!app?.noirPro?.locked('records')) return false;
+  if (wx.getEnterOptionsSync?.()?.scene === 1154) {
+    wx.showModal({
+      title: '对局记录是完整版功能',
+      content: '点击下方“前往小程序”，一次购买 ¥4.99 即可永久解锁。',
+      showCancel: false,
+    });
+    return true;
+  }
+  app.noirPendingPaywall = 'records';
+  navigation.returnToGame();
+  return true;
+}
 const HAND_BATCH_SIZE = 24;
 const SESSION_BATCH_SIZE = 20;
 // A game's hands are rendered only while its list is within one screen of the
@@ -52,6 +71,7 @@ Page({
     this._screen = info.windowHeight || 640;
     this._near = new Set();
     this._heights = {};
+    leaveIfLocked(navigation);
   },
   onShow() {
     this._hidden = false;

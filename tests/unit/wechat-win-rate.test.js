@@ -327,7 +327,10 @@ test('WeChat win rate entry and template keep the Web controls', () => {
     page = read('calculator/win-rate.wxml'),
     style = read('calculator/win-rate.wxss'),
     app = JSON.parse(read('app.json'));
-  assert.match(table, /id="resource-win-rate" bindtap="openWinRate">胜率计算器</);
+  assert.match(
+    table,
+    /id="resource-win-rate" class="pro-host" bindtap="openWinRate">\s*胜率计算器</,
+  );
   assert.deepEqual(app.subpackages.find(({ root }) => root === 'calculator')?.pages, ['win-rate']);
   for (const id of ['win-rate-add', 'win-rate-clear', 'win-rate-delete', 'win-rate-picker-back'])
     assert.match(page, new RegExp(`id="${id}"`));

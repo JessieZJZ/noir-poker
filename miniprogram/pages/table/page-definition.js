@@ -68,6 +68,18 @@ function viewportChrome(width, height) {
     chromeHeight: 36 + navHeight + 8 + tableHeaderHeight + liveDockHeight + 8,
   };
 }
+// NOIR PRO paywall copy. Names and order mirror src/platform/wechat-pro.js;
+// the store itself lives on the App so every page shares one purchase.
+const PRO_ITEMS = [
+  ['retry', '重打本手', '同一副牌从翻牌前重新选择'],
+  ['review', '复盘', '逐个决策的评价、依据和后续路线'],
+  ['records', '对局记录', '查看每一局、每一手的牌谱'],
+  ['winRate', '胜率计算器', '任意底牌与公共牌的胜率'],
+  ['runout', '立刻发完', '弃牌或全下后直接看完整手'],
+  ['refill', '补充筹码', '输光后补码，继续这一局'],
+];
+const PRO_PRICE = '¥4.99';
+const proStore = () => (typeof getApp === 'function' ? getApp().noirPro : null);
 const PROFILE_AXES = [
   ['vpip', '入池宽度'],
   ['aggression', '进攻倾向'],
@@ -108,6 +120,9 @@ module.exports = {
     activityOpen: false,
     potOpen: false,
     resetOpen: false,
+    // Every PRO tool is open until the App's store says otherwise.
+    proLocks: {},
+    paywall: null,
     guideExpanded: [false, false, true],
     potExpanded: {},
     potSheetHeight: 580,
@@ -185,6 +200,7 @@ module.exports = {
   onLoad() {
     this.updateWindow();
     this.armExitGuard();
+    this.syncPro();
     this._workerReady = typeof wx.preDownloadSubpackage !== 'function';
     if (!this._workerReady)
       try {
@@ -428,6 +444,7 @@ module.exports = {
         readOnlySessionNumber: this._readOnlySessionNumber || null,
         snapshots: this._readOnlyAttempt ? undefined : createSnapshotFiles() || undefined,
         recordsBudget: WECHAT_RECORDS_BUDGET,
+        allowRefill: () => !proStore()?.locked('refill'),
       });
     if (!this._readOnlyAttempt) {
       if (typeof getApp === 'function') {
@@ -491,6 +508,14 @@ module.exports = {
     // retaining existing width scales until a real difference is observed.
     if (returningFromRecords) this.tightenSeatRanks();
     if (this._finishRequested && !this.data.done) this.finishHand();
+    this.syncPro();
+    // Records or the calculator sent a reader without the unlock back here.
+    const app = typeof getApp === 'function' ? getApp() : null;
+    if (app?.noirPendingPaywall && !this._readOnlyAttempt) {
+      const feature = app.noirPendingPaywall;
+      delete app.noirPendingPaywall;
+      this.openPaywall(feature);
+    }
     if (this.data.reviewOpen && this._controller)
       this.call('review', (reviewData) => this.updateReview(reviewData));
   },
@@ -533,6 +558,8 @@ module.exports = {
     }
   },
   onUnload() {
+    this._proUnsubscribe?.();
+    this._proUnsubscribe = null;
     this.cancelEdgeBack();
     stopWindowWatch(this);
     this._destroyed = true;
@@ -674,6 +701,7 @@ module.exports = {
       'activityOpen',
       'potOpen',
       'resetOpen',
+      'paywall',
     ].some((key) => next[key]);
     const unlocking = this.data.historyReadOnly && this.data.homeLocked && !homeLocked;
     this.setData(
@@ -1281,18 +1309,22 @@ module.exports = {
     });
   },
   nextHand() {
+    if (this.data.needsRebuy && this.proGate('refill')) return;
     this._raiseGesture = null;
     this._finishRequested = false;
     this.setData({ finishing: false });
     this.call('nextHand');
   },
   retryHand() {
+    if (this.proGate('retry')) return;
     if (this._raiseGesture) this.cancelRaise();
     this._finishRequested = false;
     this.setData({ finishing: false });
     this.call('retry');
   },
   finishHand() {
+    // The tutorial teaches this button, so its lessons keep it free.
+    if (!this.data.tutorialPlaying && this.proGate('runout')) return;
     if (this.data.canPracticeRunout) {
       this.call('finishHand');
       return;
@@ -1657,6 +1689,7 @@ module.exports = {
   },
   openRecords() {
     this.closeResourceMenu();
+    if (this.proGate('records')) return;
     this._browsingRecords = true;
     navigation.openRecords({
       fail: () => {
@@ -1666,6 +1699,7 @@ module.exports = {
   },
   openWinRate() {
     this.closeResourceMenu();
+    if (this.proGate('winRate')) return;
     navigation.openWinRate({
       fail: () => {
         this._browsingRecords = false;
@@ -1742,6 +1776,7 @@ module.exports = {
   closeTopLayer() {
     const d = this.data;
     const close = [
+      [d.paywall, 'closePaywall'],
       [d.resetOpen, 'closeReset'],
       [d.selection, 'closeSelect'],
       [d.detailProfile, 'closeProfile'],
@@ -1888,6 +1923,7 @@ module.exports = {
     this.updateReview(this.data.reviewData);
   },
   openReview() {
+    if (this.proGate('review')) return;
     this.setOverlay({
       reviewOpen: true,
       reviewActivityOpen: true,
@@ -1937,6 +1973,82 @@ module.exports = {
   },
   closeReset() {
     this.setOverlay({ resetOpen: false });
+  },
+  // NOIR PRO. A locked tool opens the paywall instead of acting.
+  syncPro() {
+    const store = proStore();
+    if (!store) return;
+    if (!this._proUnsubscribe)
+      this._proUnsubscribe = store.subscribe((proLocks) => {
+        if (this._destroyed) return;
+        this.setData({ proLocks });
+        // The launch check found a purchase while this paywall was open.
+        if (store.unlocked() && this.data.paywall && !this.data.paywall.busy)
+          this.setOverlay({ paywall: null });
+      });
+    this.setData({ proLocks: store.locks() });
+  },
+  proGate(feature) {
+    if (!proStore()?.locked(feature)) return false;
+    this.openPaywall(feature);
+    return true;
+  },
+  openPaywall(feature) {
+    const store = proStore();
+    if (!store || !store.locked(feature)) return;
+    const current = PRO_ITEMS.find(([id]) => id === feature) || PRO_ITEMS[0];
+    this.setOverlay({
+      paywall: {
+        feature: current[0],
+        title: `解锁「${current[1]}」`,
+        price: PRO_PRICE,
+        copy: `一次购买 ${PRO_PRICE}，永久解锁以下全部练习工具。不是订阅，不会自动续费；同一微信号在其他设备上也会自动解锁。`,
+        items: PRO_ITEMS.map(([id, name, detail]) => ({
+          id,
+          name,
+          detail,
+          current: id === current[0],
+        })),
+        // A busted hero who does not buy can still play on in a new game.
+        refill: current[0] === 'refill' && Boolean(this.data.needsRebuy),
+        available: store.available(),
+        busy: store.busy(),
+        message: store.available() ? '' : '支付暂未开通，敬请期待。',
+      },
+    });
+  },
+  closePaywall() {
+    this.setOverlay({ paywall: null });
+  },
+  // 升级解锁: the store checks the purchase record first and only opens WeChat
+  // payment when there is none.
+  async unlockPro() {
+    const store = proStore();
+    if (!store || !this.data.paywall || this.data.paywall.busy) return;
+    this.setData({ 'paywall.busy': true, 'paywall.message': '' });
+    let result;
+    try {
+      result = await store.unlock();
+    } catch {
+      result = { status: 'failed', message: '支付未完成，请稍后重试。' };
+    }
+    if (this._destroyed) return;
+    // The store's listener may already have closed the paywall on unlock.
+    if (result.status === 'unlocked') {
+      if (this.data.paywall) this.setOverlay({ paywall: null });
+      wx.showToast?.({ title: result.message || '已解锁完整版', icon: 'none' });
+      return;
+    }
+    if (!this.data.paywall) return;
+    this.setData({ 'paywall.busy': false, 'paywall.message': result.message || '' });
+  },
+  // Without a refill the busted hero takes their place and a new game starts.
+  declineRefill() {
+    this.setOverlay({ paywall: null });
+    this._finishRequested = false;
+    this.setData({ finishing: false });
+    this.call('nextHand');
+    this.scrollTableToTop();
   },
   confirmReset() {
     this._finishRequested = false;

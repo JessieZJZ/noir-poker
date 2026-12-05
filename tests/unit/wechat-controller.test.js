@@ -1038,6 +1038,53 @@ test('WeChat restart with no chips and no refill records the place the hero then
   assert.equal(controller.getGame().players[0].stack, 5000);
 });
 
+test('NOIR PRO: without the refill unlock a busted hero ends the game and a new one starts', (t) => {
+  let allowed = false;
+  const { controller, latest } = setup(t, {}, { allowRefill: () => allowed });
+  const game = reachHero(controller);
+  shoveFinale(game, false);
+  controller.show();
+  // The settled table still offers the refill; the page puts the paywall there.
+  assert.equal(latest().needsRebuy, true);
+  assert.equal(controller.nextHand(), true);
+  const [fresh, ended] = controller.getRecords();
+  // Ranked exactly like a restart: five seats are still playing.
+  assert.deepEqual(ended.result, { place: 6, champion: false });
+  assert.equal(fresh.result, null);
+  const next = controller.getGame();
+  assert.notEqual(next, game);
+  assert.equal(next.players[0].stack + next.players[0].total, 5000);
+  assert.equal(next.rebuys || 0, 0);
+  assert.equal(next.stats.buyin, 5000);
+  verifyChips(next, 6 * 5000);
+  assert.equal(allowed, false);
+});
+
+test('NOIR PRO: a refill left pending when the app closed needs the unlock too', (t) => {
+  const preferences = new Map([
+    [
+      'noir-wechat-settings-v1',
+      JSON.stringify({
+        playerCount: 6,
+        hints: false,
+        stakes: { smallBlind: 25, bigBlind: 50, startingStack: 5000, chipUnit: 25 },
+      }),
+    ],
+  ]);
+  const first = setup(t, {}, { preferences });
+  const game = reachHero(first.controller);
+  shoveFinale(game, false);
+  first.controller.show();
+  assert.equal(first.latest().needsRebuy, true);
+  first.controller.destroy();
+  const locked = setup(t, {}, { preferences, allowRefill: () => false });
+  const resumed = locked.controller.getGame();
+  assert.equal(resumed.rebuys || 0, 0);
+  assert.equal(resumed.players[0].stack + resumed.players[0].total, 5000);
+  assert.equal(resumed.stats.buyin, 5000);
+  assert.deepEqual(locked.controller.getRecords()[1].result, { place: 6, champion: false });
+});
+
 // Settle the current hand with the hero (AA) shoving into seat 1, everyone
 // else folding, so the result is fixed regardless of the shuffled deal.
 // Hero shoves and seat 1 calls; the others fold, or with `allIn` call with

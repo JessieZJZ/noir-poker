@@ -30,9 +30,15 @@
       <view class="practice-home-rank-icon" aria-hidden="true"><view /><view /></view>
       <text>牌型速查</text>
     </button>
-    <button id="home-win-rate-button" hover-class="practice-home-pressed" bindtap="openWinRate">
+    <button
+      id="home-win-rate-button"
+      class="pro-host"
+      hover-class="practice-home-pressed"
+      bindtap="openWinRate"
+    >
       <view class="practice-home-calc-icon" aria-hidden="true" />
-      <text>胜率计算器</text>
+      <text>胜率计算器</text
+      ><text wx:if="{{proLocks.winRate}}" class="pro-tag" aria-hidden="true">PRO</text>
     </button>
   </view>
   <button

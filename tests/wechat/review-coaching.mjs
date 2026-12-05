@@ -1,5 +1,6 @@
 // Official DevTools UI checks. Decision fixtures stay in this external test,
 // never in the mini-program or an installed native app.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,6 +43,7 @@ const report = {
   exceptions: [],
 };
 const mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9461' });
+await setProUnlocked(mini);
 mini.on('exception', (error) => report.exceptions.push(error));
 const send = mini.connection.send.bind(mini.connection);
 mini.connection.send = async (method, params) => {

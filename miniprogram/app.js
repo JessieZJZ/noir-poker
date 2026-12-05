@@ -1,6 +1,8 @@
 require('./shared/platform/wechat-compat.js');
 const music = require('./shared/platform/wechat-background-music.js');
 const settings = require('./shared/platform/wechat-controller.js');
+const pro = require('./shared/platform/wechat-pro.js');
+const proConfig = require('./pro-config.js');
 App({
   onLaunch() {
     let enabled = true;
@@ -13,6 +15,12 @@ App({
       active: true,
       loadSource: () => require.async('./music/source.js'),
     });
+    // One store for every page: a purchase on the paywall unlocks the table,
+    // records and calculator at once. It asks the server once per launch.
+    this.noirPro = pro.createWechatPro({
+      provider: pro.createConfiguredProvider(wx, proConfig),
+    });
+    this.noirPro.refresh();
   },
   onHide() {
     this.noirMusic?.setActive(false);

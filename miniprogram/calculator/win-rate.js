@@ -11,6 +11,25 @@ const {
 } = require('../device-orientation.js');
 
 // Text, order and thresholds mirror src/ui/win-rate.js; the session is shared.
+// NOIR PRO: the tables and records page normally open this page only when
+// unlocked. A reader who arrives locked (a shared link, a refund) goes back to
+// the table, where the paywall opens; single-page mode (opened from Moments)
+// cannot navigate, so it explains instead.
+function leaveIfLocked(navigation) {
+  const app = typeof getApp === 'function' ? getApp() : null;
+  if (!app?.noirPro?.locked('winRate')) return false;
+  if (wx.getEnterOptionsSync?.()?.scene === 1154) {
+    wx.showModal({
+      title: '胜率计算器是完整版功能',
+      content: '点击下方“前往小程序”，一次购买 ¥4.99 即可永久解锁。',
+      showCancel: false,
+    });
+    return true;
+  }
+  app.noirPendingPaywall = 'winRate';
+  navigation.returnToGame();
+  return true;
+}
 const STREETS = [
   { label: '翻牌', slots: [0, 1, 2] },
   { label: '转牌', slots: [3] },
@@ -148,6 +167,7 @@ Page({
     this.updateWindow();
     this.setData({ deck: pickerDeck() });
     this.sync();
+    leaveIfLocked(navigation);
   },
   onResize(event) {
     this.cancelEdgeBack();

@@ -1,5 +1,6 @@
 // Runs against existing local practice records. It neither clears storage nor
 // replaces gameplay with fixtures; only view updates are instrumented.
+import { setProUnlocked } from './pro.mjs';
 import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -83,6 +84,7 @@ async function tap(selector) {
 try {
   report.stage = 'connect';
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9497' });
+  await setProUnlocked(mini);
   mini.on('exception', (value) => report.exceptions.push(value));
   page = await mini.currentPage();
   report.stage = 'return-existing-visit';

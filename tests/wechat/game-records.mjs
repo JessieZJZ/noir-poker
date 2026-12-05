@@ -1,4 +1,5 @@
 // Real DevTools page navigation and engine play; no test fixture enters the app bundle.
+import { setProUnlocked } from './pro.mjs';
 import { scrollPage, tableScrollOffset } from './table-scroll.mjs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -320,6 +321,7 @@ try {
   };
   report.stage = 'connect';
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9483' });
+  await setProUnlocked(mini);
   mini.on('exception', (exception) => report.exceptions.push(exception));
   // A route enters the page stack before wx.navigateTo's completion callback.
   // Wait for that callback rather than tapping through an unfinished transition.

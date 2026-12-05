@@ -1,5 +1,6 @@
 // Real-hand cache/worker lifecycle and a separately labelled settlement layout.
 // Dedicated disposable DevTools project only: starts a six-seat practice session.
+import { setProUnlocked } from './pro.mjs';
 import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -13,6 +14,7 @@ const require = createRequire(path.join(root, '.artifacts/wechat-tools/package.j
 const output = path.resolve(process.argv[3] || '.artifacts/wechat-review-cache');
 await mkdir(output, { recursive: true });
 const mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 const report = { status: 'running', platform: 'WeChat DevTools', exceptions: [] };
 mini.on('exception', (error) => report.exceptions.push(error));
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -1,4 +1,5 @@
 // Real DevTools navigation and shared calculator session; no fixture enters the bundle.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -57,6 +58,7 @@ const check = async (name, run) => {
 };
 try {
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9432' });
+  await setProUnlocked(mini);
   mini.on('exception', (exception) => report.exceptions.push(exception));
   page = await mini.reLaunch('/pages/table/table');
   await page.waitFor(800);

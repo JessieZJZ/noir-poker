@@ -23,6 +23,7 @@ const tableSound = (name) =>
     ? '/sounds/chip.wav'
     : `wxfile://usr/noir-sfx-${name}-v${soundSynth.SOUND_SYNTH_VERSION}.wav`;
 import { createMusicController } from '../../src/ui/background-music.js';
+import * as wechatPro from '../../src/platform/wechat-pro.js';
 const pageEffectsSource = readFileSync(
   new URL('../../miniprogram/pages/table/game-effects.js', import.meta.url),
   'utf8',
@@ -109,6 +110,7 @@ function setup(
     waiting = false,
     info = { windowWidth: 390, windowHeight: 844, statusBarHeight: 47, safeArea: { bottom: 810 } },
     menuRect,
+    pro,
   } = {},
 ) {
   let definition;
@@ -137,7 +139,7 @@ function setup(
         jobs.delete(id);
       },
     });
-  const app = {};
+  const app = pro ? { noirPro: pro } : {};
   const stack = [];
   const navigationModule = { exports: {} };
   const context = vm.createContext({
@@ -369,7 +371,11 @@ function musicNavigationFixture(t) {
             createWechatBackgroundMusic: (_, options) =>
               createMusicController({ ...options, createPlayer: () => transport }),
           }
-        : { WECHAT_SETTINGS_KEY: 'noir-wechat-settings-v1' },
+        : name.endsWith('/wechat-pro.js')
+          ? wechatPro
+          : name === './pro-config.js'
+            ? {}
+            : { WECHAT_SETTINGS_KEY: 'noir-wechat-settings-v1' },
   });
   lifecycle.onLaunch.call(app);
   t.after(() => app.noirMusic.dispose());
@@ -942,7 +948,10 @@ test('WeChat practice runout uses the shared engine without changing settlement 
   page._controller.show();
   assert.equal(page.data.canPracticeRunout, true);
   assert.equal(page.data.canRetry, true);
-  assert.match(template, /wx:if="{{canRetry && !historyReadOnly}}"\s+class="retry-button"/);
+  assert.match(
+    template,
+    /wx:if="{{canRetry && !historyReadOnly}}"\s+class="retry-button pro-host"/,
+  );
   assert.doesNotMatch(template, /wx:if="{{!canPracticeRunout}}"\s+class="retry-button"/);
   const before = copy({
     board: game.board,
@@ -3953,4 +3962,281 @@ test('WeChat settings drag keeps only the newest offsets while the previous rend
   acknowledgements.shift()();
   assert.equal(page.data.settingsScrollTop, 20);
   assert.equal(page.data.profileScrollTop, 0);
+});
+
+// NOIR PRO: the six paid tools open the paywall until the App's store unlocks.
+function proStore({ unlocked = false, provider = null } = {}) {
+  const store = wechatPro.createWechatPro({ provider, wait: async () => {} });
+  if (unlocked) store.setForTesting(true);
+  return store;
+}
+function settleHand(page) {
+  const game = page._controller.getGame();
+  while (game.phase !== 'done') {
+    if (game.phase === 'between') advanceStreet(game);
+    else act(game, game.actor, game.actor === 0 ? 'fold' : 'call');
+  }
+  page._controller.show();
+  return game;
+}
+
+test('NOIR PRO: locked tools open the paywall instead of acting', (t) => {
+  const pro = proStore();
+  const { page, navigations } = setup(t, { pro });
+  assert.deepEqual(page.data.proLocks, {
+    retry: true,
+    review: true,
+    records: true,
+    winRate: true,
+    runout: true,
+    refill: true,
+  });
+  const game = settleHand(page);
+  const hand = game.hand;
+  page.retryHand();
+  assert.equal(page.data.paywall.feature, 'retry');
+  assert.equal(page.data.paywall.title, '解锁「重打本手」');
+  assert.equal(page.data.paywall.items.filter((item) => item.current).length, 1);
+  assert.equal(page.data.paywall.available, false);
+  assert.match(page.data.paywall.message, /暂未开通/);
+  assert.equal(page.data.homeLocked, true);
+  assert.equal(page._controller.getGame().hand, hand);
+  assert.equal(page._controller.getGame().replayAttempt || 0, 0);
+  page.closePaywall();
+  assert.equal(page.data.paywall, null);
+  page.openReview();
+  assert.equal(page.data.paywall.feature, 'review');
+  assert.equal(page.data.reviewOpen, false);
+  assert.equal(page.closeTopLayer(), true, 'Back closes the paywall first');
+  assert.equal(page.data.paywall, null);
+  page.openRecords();
+  assert.equal(page.data.paywall.feature, 'records');
+  page.closePaywall();
+  page.openWinRate();
+  assert.equal(page.data.paywall.feature, 'winRate');
+  page.closePaywall();
+  assert.deepEqual(navigations, []);
+  // The template marks each locked tool and offers the purchase.
+  for (const feature of ['retry', 'review', 'records', 'winRate', 'runout', 'refill'])
+    assert.match(template, new RegExp(`proLocks\\.${feature}`));
+  // One button, 升级解锁: no separate restore.
+  assert.match(template, /id="pro-unlock-button"[^>]*bindtap="unlockPro"/);
+  assert.match(template, /升级解锁 /);
+  assert.doesNotMatch(template, /恢复购买/);
+  assert.match(template, /id="pro-decline-refill"[^>]*bindtap="declineRefill"/);
+});
+
+test('NOIR PRO: run-out is locked at the table but free in the tutorial', (t) => {
+  const pro = proStore();
+  const { page } = setup(t, { pro });
+  const calls = [];
+  page.call = (method) => (calls.push(method), true);
+  page.setData({ tutorialPlaying: false, canPracticeRunout: false });
+  page.finishHand();
+  assert.equal(page.data.paywall.feature, 'runout');
+  assert.deepEqual(calls, []);
+  page.closePaywall();
+  page.setData({ tutorialPlaying: true });
+  page.finishHand();
+  assert.equal(page.data.paywall, null);
+  assert.deepEqual(calls, ['finishHand']);
+});
+
+test('NOIR PRO: a locked busted hero may decline the refill and start a new game', (t) => {
+  const pro = proStore();
+  const { page } = setup(t, { pro });
+  const game = page._controller.getGame();
+  settleHand(page);
+  game.players[1].stack += game.players[0].stack;
+  game.players[0].stack = 0;
+  page._controller.show();
+  assert.equal(page.data.needsRebuy, true);
+  page.nextHand();
+  assert.equal(page.data.paywall.feature, 'refill');
+  assert.equal(page.data.paywall.refill, true);
+  assert.equal(page._controller.getGame(), game, 'The paywall keeps the settled table');
+  page.declineRefill();
+  assert.equal(page.data.paywall, null);
+  const next = page._controller.getGame();
+  assert.notEqual(next, game);
+  assert.equal(next.rebuys || 0, 0);
+  const [, ended] = page._controller.getRecords();
+  assert.equal(ended.result.champion, false);
+});
+
+test('NOIR PRO: buying unlocks every tool at once and closes the paywall', async (t) => {
+  let owned = false;
+  const provider = {
+    async entitlement() {
+      return { unlocked: owned };
+    },
+    async purchase() {
+      owned = true;
+      return { status: 'paid', outTradeNo: 'NOIR1' };
+    },
+  };
+  const pro = proStore({ provider });
+  const { page, toasts } = setup(t, { pro });
+  settleHand(page);
+  page.openReview();
+  assert.equal(page.data.paywall.available, true);
+  assert.equal(page.data.paywall.message, '');
+  const bought = page.unlockPro();
+  assert.equal(page.data.paywall.busy, true);
+  await bought;
+  assert.equal(page.data.paywall, null);
+  assert.equal(toasts.at(-1).title, '已解锁完整版');
+  assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
+  page.openReview();
+  assert.equal(page.data.reviewOpen, true);
+  assert.equal(page.data.paywall, null);
+});
+
+test('NOIR PRO: a cancelled or failed payment keeps the paywall and the tools locked', async (t) => {
+  let outcome = { status: 'cancelled' };
+  const provider = {
+    entitlement: async () => ({ unlocked: false }),
+    async purchase() {
+      if (outcome instanceof Error) throw outcome;
+      return outcome;
+    },
+  };
+  const pro = proStore({ provider });
+  const { page } = setup(t, { pro });
+  page.openRecords();
+  await page.unlockPro();
+  assert.equal(page.data.paywall.busy, false);
+  assert.equal(page.data.paywall.message, '');
+  outcome = Object.assign(Error('declined'), { userMessage: '支付未完成，请稍后重试。' });
+  await page.unlockPro();
+  assert.equal(page.data.paywall.message, '支付未完成，请稍后重试。');
+  assert.equal(page.data.proLocks.records, true);
+});
+
+test('NOIR PRO: owners keep the original actions', (t) => {
+  const pro = proStore({ unlocked: true });
+  const { page, navigations } = setup(t, { pro });
+  assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
+  const game = settleHand(page);
+  page.retryHand();
+  assert.equal(page.data.paywall, null);
+  assert.equal(page._controller.getGame().replayAttempt, 1);
+  page.openRecords();
+  assert.deepEqual(navigations, ['/pages/records/records']);
+  assert.equal(game.hand, page._controller.getGame().hand);
+});
+
+test('NOIR PRO: records and the calculator send a locked reader back to the paywall', (t) => {
+  const pro = proStore();
+  const { page, app, stack, wx } = setup(t, { pro });
+  // The guard each page runs on load: back to the table, which opens the paywall.
+  for (const [file, feature] of [
+    ['../../miniprogram/pages/records/records.js', 'records'],
+    ['../../miniprogram/calculator/win-rate.js', 'winRate'],
+  ]) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const guard = source.match(/function leaveIfLocked\(navigation\) \{[\s\S]*?\n\}\n/)[0];
+    const returned = [];
+    const context = vm.createContext({ getApp: () => app, wx: { ...wx } });
+    vm.runInContext(`${guard}; this.leaveIfLocked = leaveIfLocked;`, context);
+    stack.push({ route: 'pages/records/records' });
+    assert.equal(context.leaveIfLocked({ returnToGame: () => returned.push(true) }), true);
+    assert.deepEqual(returned, [true]);
+    assert.equal(app.noirPendingPaywall, feature);
+    stack.pop();
+    page.onHide();
+    page.onShow();
+    assert.equal(app.noirPendingPaywall, undefined);
+    assert.equal(page.data.paywall.feature, feature);
+    page.closePaywall();
+    // Moments opens the calculator alone; it explains instead of navigating.
+    const modals = [];
+    context.wx.getEnterOptionsSync = () => ({ scene: 1154 });
+    context.wx.showModal = (options) => modals.push(options.title);
+    assert.equal(context.leaveIfLocked({ returnToGame: () => returned.push(true) }), true);
+    assert.equal(returned.length, 1);
+    assert.equal(modals.length, 1);
+    delete app.noirPendingPaywall;
+  }
+  assert.equal(proStore({ unlocked: true }).locked('records'), false);
+});
+
+test('NOIR PRO: the launch check unlocks silently, and 升级解锁 finds an earlier purchase without paying', async (t) => {
+  let owned = false,
+    checks = 0;
+  const provider = {
+    async entitlement() {
+      checks++;
+      return { unlocked: owned };
+    },
+    async purchase() {
+      throw Error('not expected');
+    },
+  };
+  // Launch: the check answers while the paywall is open, which closes quietly.
+  const launched = proStore({ provider });
+  const first = setup(t, { pro: launched });
+  settleHand(first.page);
+  first.page.retryHand();
+  assert.equal(first.page.data.paywall.feature, 'retry');
+  assert.equal(checks, 0, 'opening the paywall does not ask the server');
+  owned = true;
+  await launched.refresh();
+  assert.equal(first.page.data.paywall, null);
+  assert.equal(
+    first.toasts.some((toast) => /完整版/.test(toast.title)),
+    false,
+    'a purchase found by the launch check unlocks silently',
+  );
+  first.page.retryHand();
+  assert.equal(first.page._controller.getGame().replayAttempt, 1);
+});
+
+test('NOIR PRO: 升级解锁 unlocks an earlier purchase without paying', async (t) => {
+  let checks = 0;
+  const provider = {
+    async entitlement() {
+      checks++;
+      return { unlocked: true };
+    },
+    async purchase() {
+      throw Error('not expected');
+    },
+  };
+  const pro = proStore({ provider });
+  const { page, toasts } = setup(t, { pro });
+  settleHand(page);
+  page.retryHand();
+  await page.unlockPro();
+  assert.equal(checks, 1);
+  assert.equal(page.data.paywall, null);
+  assert.equal(toasts.at(-1).title, '已解锁完整版');
+  assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
+});
+
+test('NOIR PRO: the App checks the purchase once per launch, not on return', () => {
+  const source = readFileSync(new URL('../../miniprogram/app.js', import.meta.url), 'utf8');
+  let definition;
+  let refreshes = 0;
+  vm.runInNewContext(source, {
+    wx: { getStorageSync: () => '', setStorageSync() {} },
+    App: (value) => (definition = value),
+    require: (name) =>
+      name.endsWith('/wechat-background-music.js')
+        ? { createWechatBackgroundMusic: () => ({ setActive() {} }) }
+        : name.endsWith('/wechat-pro.js')
+          ? {
+              createConfiguredProvider: () => null,
+              createWechatPro: () => ({ refresh: () => refreshes++ }),
+            }
+          : name === './pro-config.js'
+            ? {}
+            : { WECHAT_SETTINGS_KEY: 'settings' },
+  });
+  const app = { ...definition };
+  app.onLaunch();
+  app.onShow();
+  app.onHide();
+  app.onShow();
+  assert.equal(refreshes, 1);
 });

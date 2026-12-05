@@ -1,4 +1,5 @@
 // DevTools rendering fixtures, separate from the real playback/gameplay suite.
+import { setProUnlocked } from './pro.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -11,6 +12,7 @@ const require = createRequire(path.join(root, '.artifacts/wechat-tools/package.j
 const output = path.resolve(process.argv[3] || '.artifacts/review-layout/wechat');
 await mkdir(output, { recursive: true });
 const mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 const report = {
   status: 'running',
   scope:
