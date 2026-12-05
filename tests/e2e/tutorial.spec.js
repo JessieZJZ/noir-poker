@@ -217,8 +217,13 @@ test('all lessons run through to the real free hand and the finish card', async 
     if (view.canContinue) break;
     if (state.legal.enabled)
       await page.locator(state.legal.canCheck ? '#call-button' : '#fold-button').click();
+    // The opponents can finish the hand between the visibility check and the
+    // click, hiding the button; the loop reads the state again either way.
     else if (await page.locator('#continue-deal-button').isVisible())
-      await page.locator('#continue-deal-button').click();
+      await page
+        .locator('#continue-deal-button')
+        .click({ timeout: 2000 })
+        .catch(() => {});
     await page.waitForTimeout(100);
   }
   await page.locator('#tutorial-next').click();
