@@ -1,3 +1,4 @@
+import { setProUnlocked } from './pro.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -10,6 +11,7 @@ const report = { status: 'running', checks: [] };
 let mini;
 try {
   mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+  await setProUnlocked(mini);
   const wait = async (name, read) => {
     const end = Date.now() + 20000;
     while (Date.now() < end) {

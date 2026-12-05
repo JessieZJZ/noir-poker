@@ -1,6 +1,7 @@
 // Official DevTools production-controller lifecycle probe. Deals and actions
 // are real, externally scripted play; this is not natural human-play evidence.
 // No observation/deal fixture, test-mode bundle or hidden cards are injected.
+import { setProUnlocked } from './pro.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -66,6 +67,7 @@ const read = () =>
 const count = (profile) => ({ revision: profile.revision, totalHands: profile.totalHands });
 try {
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9453' });
+  await setProUnlocked(mini);
   mini.on('exception', (exception) => report.exceptions.push({ ...exception, stage }));
   await ready();
   stage = 'preserve-original-page';

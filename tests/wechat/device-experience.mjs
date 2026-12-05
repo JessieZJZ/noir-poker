@@ -1,5 +1,6 @@
 // Dedicated tourist-AppID project only. Real audio events and page lifecycle;
 // no private-card fixture is installed in the application.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ assert.equal(
   'Never run this disposable workflow against a real AppID',
 );
 const mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 const report = {
   status: 'running',
   build,

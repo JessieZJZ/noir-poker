@@ -1,4 +1,5 @@
 // Official DevTools test; fixtures are external and never bundled in the app.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,7 @@ const report = {
   exceptions: [],
 };
 const mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9463' });
+await setProUnlocked(mini);
 mini.on('exception', (e) => report.exceptions.push(e));
 const page = await seatAtTable(mini);
 const invoke = (name, arg) =>

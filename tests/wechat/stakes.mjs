@@ -1,4 +1,5 @@
 // Actual DevTools controller checks; no game mutation or production fixtures.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -86,6 +87,7 @@ const settingsWithoutStakes = ({ stakes, ...settings }) => settings;
 try {
   report.build = JSON.parse(await readFile(buildPath, 'utf8'));
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9432' });
+  await setProUnlocked(mini);
   mini.on('exception', (exception) => report.exceptions.push(exception));
   page = await mini.currentPage();
   savedSettings = await mini.evaluate(() => getCurrentPages().at(-1)._controller.getSettings());

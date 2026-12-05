@@ -336,36 +336,47 @@
                 ><button
                   hover-class="none"
                   wx:if="{{canPracticeRunout && !historyReadOnly}}"
-                  class="primary practice-runout-button"
+                  class="primary practice-runout-button pro-host"
                   bindtap="finishHand"
                 >
-                  立刻发完</button
+                  立刻发完<text wx:if="{{proLocks.runout}}" class="pro-tag" aria-hidden="true"
+                    >PRO</text
+                  ></button
                 ><button
                   wx:if="{{!historyReadOnly && !tutorialPlaying}}"
                   hover-class="none"
-                  class="primary {{needsRebuy ? 'rebuy-button' : ''}}"
+                  class="primary pro-host {{needsRebuy ? 'rebuy-button' : ''}}"
                   disabled="{{rebuying}}"
                   aria-label="{{needsRebuy ? rebuyRule : ''}}"
                   bindtap="nextHand"
                 >
                   {{nextLabel}}<text wx:if="{{needsRebuy}}" class="rebuy-count"
                     >剩 {{rebuysLeft}} 次</text
+                  ><text
+                    wx:if="{{needsRebuy && proLocks.refill}}"
+                    class="pro-tag"
+                    aria-hidden="true"
+                    >PRO</text
                   ></button
                 ><button
                   hover-class="none"
                   wx:if="{{canRetry && !historyReadOnly}}"
-                  class="retry-button"
+                  class="retry-button pro-host"
                   disabled="{{!canRetry}}"
                   bindtap="retryHand"
                 >
-                  重打本手</button
+                  重打本手<text wx:if="{{proLocks.retry}}" class="pro-tag" aria-hidden="true"
+                    >PRO</text
+                  ></button
                 ><button
                   wx:if="{{!tutorialPlaying}}"
                   hover-class="none"
-                  class="review-button"
+                  class="review-button pro-host"
                   bindtap="openReview"
                 >
-                  复盘
+                  复盘<text wx:if="{{proLocks.review}}" class="pro-tag" aria-hidden="true"
+                    >PRO</text
+                  >
                 </button></view
               ></block
             >
@@ -468,11 +479,16 @@
               ><view wx:else class="continue-buttons"
                 ><button
                   hover-class="none"
-                  class="call-button {{tutorialFocus.finish ? 'tutorial-focus' : ''}}"
+                  class="call-button pro-host {{tutorialFocus.finish ? 'tutorial-focus' : ''}}"
                   bindtap="finishHand"
                   disabled="{{finishing}}"
                 >
-                  立刻发完
+                  立刻发完<text
+                    wx:if="{{proLocks.runout && !tutorialPlaying}}"
+                    class="pro-tag"
+                    aria-hidden="true"
+                    >PRO</text
+                  >
                 </button></view
               ></block
             >
@@ -584,10 +600,14 @@
 <view wx:if="{{resourceMenuOpen}}" class="resource-popover">
   <view class="resource-dismiss" bindtap="closeResourceMenu" />
   <view class="resource-menu" style="left: {{resourceMenuLeft}}px; top: {{resourceMenuTop}}px;">
-    <button id="resource-records" bindtap="openRecords">对局记录</button>
+    <button id="resource-records" class="pro-host" bindtap="openRecords">
+      对局记录<text wx:if="{{proLocks.records}}" class="pro-tag" aria-hidden="true">PRO</text>
+    </button>
     <button id="resource-tutorial" bindtap="openTutorial">新手引导</button>
     <button id="resource-guide" bindtap="openGuide">玩法指南</button>
-    <button id="resource-win-rate" bindtap="openWinRate">胜率计算器</button>
+    <button id="resource-win-rate" class="pro-host" bindtap="openWinRate">
+      胜率计算器<text wx:if="{{proLocks.winRate}}" class="pro-tag" aria-hidden="true">PRO</text>
+    </button>
   </view>
 </view>
 
@@ -949,7 +969,7 @@
   aria-hidden="true"
 />
 <view
-  wx:if="{{guideOpen || reviewOpen || potOpen || resetOpen || tutorial.dialog}}"
+  wx:if="{{guideOpen || reviewOpen || potOpen || resetOpen || paywall || tutorial.dialog}}"
   class="modal-backdrop"
 />
 <view
@@ -1334,6 +1354,64 @@
       ><button hover-class="none" bindtap="closeReset">继续练习</button
       ><button hover-class="none" class="primary" bindtap="confirmReset">重新开始</button></view
     ></view
+  >
+</view>
+
+<view
+  wx:if="{{paywall}}"
+  id="pro-paywall"
+  class="sheet paywall-sheet"
+  style="top: {{topInset + (windowHeight - topInset - bottomInset) / 2}}px; max-height: {{(windowHeight - topInset - bottomInset) * 0.9}}px;"
+>
+  <scroll-view scroll-y class="sheet-scroll"
+    ><view class="sheet-body"
+      ><view class="dialog-heading"
+        ><template is="table-brand" /><text class="eyebrow">NOIR PRO</text
+        ><button hover-class="none" class="close" bindtap="closePaywall" aria-label="关闭解锁说明">
+          <view class="close-icon" /></button></view
+      ><text class="dialog-title">{{paywall.title}}</text
+      ><text class="dialog-copy paywall-copy">{{paywall.copy}}</text
+      ><view class="paywall-list"
+        ><view
+          wx:for="{{paywall.items}}"
+          wx:key="id"
+          class="paywall-item {{item.current ? 'is-current' : ''}}"
+          ><text class="paywall-check" aria-hidden="true">✓</text
+          ><view class="paywall-item-text"
+            ><text class="paywall-item-name">{{item.name}}</text
+            ><text class="paywall-item-detail">{{item.detail}}</text></view
+          ></view
+        ></view
+      ><text wx:if="{{paywall.message}}" class="paywall-message">{{paywall.message}}</text
+      ><button
+        hover-class="none"
+        id="pro-buy-button"
+        class="primary paywall-buy"
+        disabled="{{paywall.busy}}"
+        bindtap="buyPro"
+      >
+        {{paywall.busy ? '处理中…' : '解锁完整版 ' + paywall.price}}</button
+      ><view class="paywall-secondary"
+        ><button
+          hover-class="none"
+          id="pro-restore-button"
+          disabled="{{paywall.busy}}"
+          bindtap="restorePro"
+        >
+          恢复购买</button
+        ><button
+          wx:if="{{paywall.refill}}"
+          hover-class="none"
+          id="pro-decline-refill"
+          disabled="{{paywall.busy}}"
+          bindtap="declineRefill"
+        >
+          不补码，开始新的一局</button
+        ><button wx:else hover-class="none" bindtap="closePaywall">以后再说</button></view
+      ><text class="paywall-note"
+        >棋局中的筹码均为虚拟筹码，不能兑换或提现；购买只解锁练习功能。</text
+      ></view
+    ></scroll-view
   >
 </view>
 

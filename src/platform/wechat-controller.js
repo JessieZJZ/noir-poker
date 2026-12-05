@@ -131,6 +131,8 @@ export function createWechatController({
   loadTutorial = null,
   readOnlyAttempt = null,
   readOnlySessionNumber = null,
+  // NOIR PRO: a busted hero without the unlock ends the game instead.
+  allowRefill = () => true,
 }) {
   const reviewCache = createReviewCache({ storage });
   const playerObservations = readOnlyAttempt
@@ -860,8 +862,13 @@ export function createWechatController({
     cancelHint();
     cancelEffects();
     hintKey = '';
+    // A refill left pending when the app closed is completed before dealing,
+    // or, without the unlock, the busted hero takes their place and a new
+    // game starts (records.abandon ranks them, as a restart does).
+    const pendingRefill = needsHeroRebuy(game) && heroRebuysLeft(game);
     if (
       game.over ||
+      (pendingRefill && !refilled && !allowRefill()) ||
       game.players.length !== settings.playerCount ||
       !sameStakes(settings.stakes, game.stakes)
     ) {
@@ -869,7 +876,6 @@ export function createWechatController({
       game = playerObservations.restore(newGame(settings.playerCount, settings.stakes));
       newSession = true;
     }
-    // A refill left pending when the app closed is completed before dealing.
     if (needsHeroRebuy(game) && heroRebuysLeft(game)) rebuyHero(game);
     game.difficulty = settings.difficulty;
     applyBotSettings(game, settings);
@@ -911,7 +917,7 @@ export function createWechatController({
   }
   // Refill and deal the next hand at once.
   function refillAndDeal() {
-    if (!needsHeroRebuy(game) || !heroRebuysLeft(game)) return false;
+    if (!needsHeroRebuy(game) || !heroRebuysLeft(game) || !allowRefill()) return false;
     rebuyHero(game);
     // Half the chip leader, measured before this hand's blinds are posted.
     freshHand({ refilled: true, added: game.players[0].stack });
@@ -1117,7 +1123,8 @@ export function createWechatController({
     },
     nextHand() {
       if (readOnlyAttempt || game.phase !== 'done') return false;
-      if (!game.over && needsHeroRebuy(game)) return refillAndDeal();
+      if (!game.over && needsHeroRebuy(game) && allowRefill()) return refillAndDeal();
+      // Without the unlock, a busted hero's next hand opens a new game.
       freshHand();
       return true;
     },

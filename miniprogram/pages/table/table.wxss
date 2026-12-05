@@ -1851,3 +1851,4 @@
 .web-phone-layout .seat .persona-abbr {
   font-size: var(--player-persona);
 }
+@import './pro.wxss';

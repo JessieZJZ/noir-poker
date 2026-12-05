@@ -1,3 +1,4 @@
+import { setProUnlocked } from './pro.mjs';
 import { scrollPage } from './table-scroll.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -6,6 +7,7 @@ import path from 'node:path';
 import { sliderRaiseTo, RAISE_SLIDER_MAX } from '../../src/ui/bet-sizing.js';
 const require = createRequire(path.join(process.cwd(), '.artifacts/wechat-tools/package.json'));
 const mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 const output = path.resolve(process.argv[3] || '.artifacts/wechat-raise-rail');
 await mkdir(output, { recursive: true });
 // Automator Page.callMethod uses a different receiver in current DevTools.

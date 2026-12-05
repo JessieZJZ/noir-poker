@@ -1,5 +1,6 @@
 // Actual DevTools worker/heartbeat probe on an already completed real hand.
 // Instrument API calls only; never change cards, decisions or analysis options.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ import { seatAtTable } from './seat.mjs';
 const root = new URL('../../', import.meta.url).pathname;
 const require = createRequire(path.join(root, '.artifacts/wechat-tools/package.json'));
 const mini = await require('miniprogram-automator').connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 const output = path.resolve(process.argv[3] || '.artifacts/wechat-review-worker');
 await mkdir(output, { recursive: true });
 const report = { status: 'running', platform: 'WeChat DevTools simulator' };

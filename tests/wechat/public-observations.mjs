@@ -1,5 +1,6 @@
 // External constructed history only. The installed mini-program controller
 // executes the actual first bot decision; no fixture code enters the bundle.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,7 @@ let mini, original;
 let stage = 'launch';
 try {
   mini = await automator.connect({ wsEndpoint: process.argv[2] || 'ws://127.0.0.1:9453' });
+  await setProUnlocked(mini);
   mini.on('exception', (e) => report.exceptions.push({ ...e, stage }));
   const initialDeadline = Date.now() + 45000;
   while (!(await mini.evaluate(() => Boolean(getCurrentPages().slice(-1)[0]?._controller)))) {

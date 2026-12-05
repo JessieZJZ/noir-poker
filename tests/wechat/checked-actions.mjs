@@ -1,4 +1,5 @@
 // External DevTools fixture: never included in the production mini-program.
+import { setProUnlocked } from './pro.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,6 +14,7 @@ const output = path.resolve(process.argv[3] || '.artifacts/check-caption/wechat'
 await mkdir(output, { recursive: true });
 const report = { status: 'running', checks: [], exceptions: [] };
 const mini = await automator.connect({ wsEndpoint: process.argv[2] });
+await setProUnlocked(mini);
 mini.on('exception', (error) => report.exceptions.push(String(error)));
 try {
   report.build = JSON.parse(await readFile(path.join(root, '.artifacts/wechat/build-info.json')));
