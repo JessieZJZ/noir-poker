@@ -4088,7 +4088,7 @@ test('NOIR PRO: buying unlocks every tool at once and closes the paywall', async
   assert.equal(page.data.paywall.busy, true);
   await bought;
   assert.equal(page.data.paywall, null);
-  assert.equal(toasts.at(-1).title, '已解锁完整版，感谢支持！');
+  assert.equal(toasts.at(-1).title, '已解锁完整版');
   assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
   page.openReview();
   assert.equal(page.data.reviewOpen, true);
@@ -4165,7 +4165,7 @@ test('NOIR PRO: records and the calculator send a locked reader back to the payw
   assert.equal(proStore({ unlocked: true }).locked('records'), false);
 });
 
-test('NOIR PRO: an earlier purchase found on WeChat restores itself when the paywall opens', async (t) => {
+test('NOIR PRO: an earlier purchase found on WeChat restores itself silently when the paywall opens', async (t) => {
   let owned = false,
     checks = 0;
   const provider = {
@@ -4187,7 +4187,11 @@ test('NOIR PRO: an earlier purchase found on WeChat restores itself when the pay
   assert.equal(checks, 1, 'opening the paywall checks WeChat once');
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(page.data.paywall, null);
-  assert.equal(toasts.at(-1).title, '已恢复完整版');
+  assert.equal(
+    toasts.some((toast) => /完整版/.test(toast.title)),
+    false,
+    'a restore found by the automatic check unlocks silently',
+  );
   assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
   page.retryHand();
   assert.equal(page._controller.getGame().replayAttempt, 1);

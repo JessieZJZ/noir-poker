@@ -63,8 +63,8 @@ export function createWechatPro({
     } catch {}
     if (changed) notify();
   }
-  // The server is the record of ownership. A failed check keeps what this
-  // device last saw, so an offline owner keeps their tools.
+  // Until this device records the unlock, the server decides. A failed check
+  // changes nothing: the tools stay as they were and the next check retries.
   function check() {
     refreshing ??= (async () => {
       let checked = false;
@@ -80,8 +80,10 @@ export function createWechatPro({
     })();
     return refreshing;
   }
+  // Once this device has recorded the unlock it is trusted: launches and
+  // returns skip the server. Only a locked device asks again.
   async function refresh() {
-    if (provider) await check();
+    if (provider && !state.unlocked) await check();
     return state.unlocked;
   }
   async function confirmDelivery(order) {
@@ -106,11 +108,10 @@ export function createWechatPro({
       try {
         const order = await provider.purchase(PRO_PRODUCT);
         if (order?.status === 'cancelled') return { status: 'cancelled' };
-        if (await confirmDelivery(order))
-          return { status: 'unlocked', message: '已解锁完整版，感谢支持！' };
+        if (await confirmDelivery(order)) return { status: 'unlocked', message: '已解锁完整版' };
         return {
           status: 'pending',
-          message: '支付已完成，解锁确认中。稍后点“恢复购买”即可生效。',
+          message: '支付已完成，解锁确认中，稍后会自动生效。',
         };
       } catch (error) {
         return { status: 'failed', message: error?.userMessage || '支付未完成，请稍后重试。' };

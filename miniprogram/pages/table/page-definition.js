@@ -1983,10 +1983,9 @@ module.exports = {
         if (this._destroyed) return;
         this.setData({ proLocks });
         if (!store.unlocked() || !this.data.paywall) return;
-        // A purchase found on WeChat's records (or made elsewhere) closes this
-        // paywall by itself; a purchase made here thanks the player instead.
+        // A purchase found on the server closes this paywall silently; only a
+        // purchase made here shows a message (in settlePaywall).
         this.setOverlay({ paywall: null });
-        if (!store.purchasing()) wx.showToast?.({ title: '已恢复完整版', icon: 'none' });
       });
     this.setData({ proLocks: store.locks() });
   },

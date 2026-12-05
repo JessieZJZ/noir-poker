@@ -33,8 +33,9 @@ App({
     this.noirStopSounds?.();
   },
   onShow() {
-    // Returning to the mini program checks the purchase again (at most every
-    // minute), so a purchase on another phone or a refund applies by itself.
+    // A locked player returning to the mini program is checked again (at most
+    // every minute), so a purchase on another phone unlocks by itself. An
+    // unlocked device never calls the server again.
     if (this.noirPro && Date.now() - (this.noirProChecked || 0) > 60000) {
       this.noirProChecked = Date.now();
       this.noirPro.refresh();

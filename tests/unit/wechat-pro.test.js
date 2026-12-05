@@ -49,32 +49,53 @@ test('NOIR PRO starts locked, offers no purchase without a server, and ignores o
   assert.equal(await pro.refresh(), false);
 });
 
-test('NOIR PRO keeps the last verified ownership on this device and survives corrupt storage', async () => {
+test('NOIR PRO trusts the unlock this device recorded, without the server, and survives corrupt storage', async () => {
   const saved = memory([[WECHAT_PRO_KEY, JSON.stringify({ unlocked: true, verifiedAt: 5 })]]);
   assert.equal(store({ storage: saved }).unlocked(), true);
   assert.equal(store({ storage: memory([[WECHAT_PRO_KEY, '{oops']]) }).unlocked(), false);
   assert.equal(store({ storage: memory([[WECHAT_PRO_KEY, '"yes"']]) }).unlocked(), false);
-  // Offline: a failed check keeps the owner's tools.
-  const offline = store({
+  // Once unlocked here, launches and returns never ask the server again.
+  let calls = 0;
+  const owner = store({
     storage: saved,
-    provider: { entitlement: async () => Promise.reject(Error('offline')) },
+    provider: {
+      entitlement: async () => {
+        calls++;
+        return { unlocked: false };
+      },
+    },
   });
-  assert.equal(await offline.refresh(), true);
-  assert.deepEqual(await offline.restore(), {
+  assert.equal(await owner.refresh(), true);
+  assert.equal(calls, 0);
+  assert.equal(JSON.parse(saved.map.get(WECHAT_PRO_KEY)).unlocked, true);
+  // A locked device whose check fails stays as it was, silently, and the
+  // next check retries; a manual restore says the connection failed.
+  let online = false;
+  const changes = [];
+  const fresh = memory();
+  const locked = store({
+    storage: fresh,
+    provider: {
+      entitlement: async () => {
+        if (!online) throw Error('offline');
+        return { unlocked: true };
+      },
+    },
+  });
+  locked.subscribe((locks) => changes.push(locks.review));
+  assert.equal(await locked.refresh(), false);
+  assert.deepEqual(changes, []);
+  assert.deepEqual(await locked.restore(), {
     status: 'failed',
     message: '暂时无法连接，请稍后重试。',
   });
-  // The server is the record: a refunded purchase locks again.
-  const changes = [];
-  const refunded = store({
-    storage: saved,
-    provider: { entitlement: async () => ({ unlocked: false }) },
-  });
-  refunded.subscribe((locks) => changes.push(locks.review));
-  assert.equal(await refunded.refresh(), false);
-  assert.deepEqual(changes, [true]);
-  assert.equal(JSON.parse(saved.map.get(WECHAT_PRO_KEY)).unlocked, false);
-  assert.equal((await refunded.restore()).message, '这个微信号还没有购买记录。');
+  online = true;
+  assert.equal(await locked.refresh(), true);
+  assert.deepEqual(changes, [false]);
+  assert.equal(JSON.parse(fresh.map.get(WECHAT_PRO_KEY)).unlocked, true);
+  // Nobody bought on this WeChat account: a manual restore says so.
+  const never = store({ provider: { entitlement: async () => ({ unlocked: false }) } });
+  assert.equal((await never.restore()).message, '这个微信号还没有购买记录。');
 });
 
 test('NOIR PRO purchase waits for the server to record delivery, once, even when tapped twice', async () => {
@@ -100,7 +121,7 @@ test('NOIR PRO purchase waits for the server to record delivery, once, even when
   assert.equal(pro.purchasing(), true);
   const second = pro.purchase();
   assert.equal(first, second);
-  assert.deepEqual(await first, { status: 'unlocked', message: '已解锁完整版，感谢支持！' });
+  assert.deepEqual(await first, { status: 'unlocked', message: '已解锁完整版' });
   assert.equal(purchases, 1);
   assert.equal(checks, 3);
   assert.equal(pro.purchasing(), false);
