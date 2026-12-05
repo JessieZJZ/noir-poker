@@ -53,7 +53,13 @@ test('NOIR PRO keeps nothing on the device: each launch starts locked and asks t
   const first = store({ provider });
   const changes = [];
   first.subscribe((locks) => changes.push(locks.review));
-  const [launch, tap] = await Promise.all([first.refresh(), first.refresh()]);
+  assert.equal(first.locks().review, true);
+  const launching = Promise.all([first.refresh(), first.refresh()]);
+  // The PRO tags stay hidden while the launch check is out, so an owner never
+  // sees them flash; the tools themselves stay locked until it answers.
+  assert.equal(first.locks().review, false);
+  assert.equal(first.locked('review'), true);
+  const [launch, tap] = await launching;
   assert.deepEqual([launch, tap], [true, true]);
   assert.equal(calls, 1, 'concurrent checks share one call');
   assert.deepEqual(changes, [false], 'an owner unlocks silently at launch');
@@ -63,8 +69,11 @@ test('NOIR PRO keeps nothing on the device: each launch starts locked and asks t
   owned = false;
   const next = store({ provider });
   assert.equal(next.unlocked(), false);
+  const shown = [];
+  next.subscribe((locks) => shown.push(locks.review));
   assert.equal(await next.refresh(), false);
   assert.equal(calls, 2);
+  assert.deepEqual(shown, [true], 'the tags appear once the check finds no purchase');
 });
 
 test('NOIR PRO: a failed check changes nothing and the 升级解锁 tap asks again', async () => {
@@ -82,7 +91,7 @@ test('NOIR PRO: a failed check changes nothing and the 升级解锁 tap asks aga
   const changes = [];
   pro.subscribe((locks) => changes.push(locks.review));
   assert.equal(await pro.refresh(), false);
-  assert.deepEqual(changes, []);
+  assert.deepEqual(changes, [true], 'without an answer the tags appear and the tools stay locked');
   // Without an answer the tap does not pay: the player may already own it.
   assert.deepEqual(await pro.unlock(), { status: 'failed', message: PRO_MESSAGES.offline });
   assert.equal(purchases, 0);
@@ -90,7 +99,7 @@ test('NOIR PRO: a failed check changes nothing and the 升级解锁 tap asks aga
   // Bought before (on this or another phone): the tap unlocks without paying.
   assert.deepEqual(await pro.unlock(), { status: 'unlocked', message: PRO_MESSAGES.unlocked });
   assert.equal(purchases, 0);
-  assert.deepEqual(changes, [false]);
+  assert.deepEqual(changes, [true, false]);
   assert.deepEqual(await pro.unlock(), { status: 'unlocked' });
 });
 

@@ -53,7 +53,10 @@ export function createWechatPro({
     for (const listener of [...listeners]) listener(api.locks());
   };
   let unlocking = null,
-    checking = null;
+    checking = null,
+    // While the launch check is out, the PRO tags stay hidden so an owner
+    // never sees them flash; the tools themselves stay locked.
+    launching = false;
   function set(value) {
     if (unlocked === value) return;
     unlocked = value;
@@ -77,7 +80,15 @@ export function createWechatPro({
   }
   // At launch: unlock silently if the server knows of a purchase.
   async function refresh() {
-    if (provider && !unlocked) await check();
+    if (!provider || unlocked) return unlocked;
+    launching = true;
+    try {
+      await check();
+    } finally {
+      launching = false;
+      // Still locked (no purchase, or no answer): show the tags now.
+      if (!unlocked) notify();
+    }
     return unlocked;
   }
   async function confirmDelivery(order) {
@@ -113,7 +124,8 @@ export function createWechatPro({
   const api = {
     unlocked: () => unlocked,
     locked: (feature) => !unlocked && Object.hasOwn(PRO_FEATURES, feature),
-    locks: () => lockState(unlocked),
+    // Which PRO tags to show (all hidden during the launch check).
+    locks: () => lockState(unlocked || launching),
     available: () => Boolean(provider),
     busy: () => Boolean(unlocking),
     subscribe(listener) {
@@ -124,6 +136,7 @@ export function createWechatPro({
     unlock,
     // DevTools automation only: start a suite with the tools unlocked.
     setForTesting: (value) => {
+      launching = false;
       set(value === true);
       return unlocked;
     },
