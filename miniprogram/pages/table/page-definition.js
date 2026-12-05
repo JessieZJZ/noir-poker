@@ -1983,8 +1983,10 @@ module.exports = {
         if (this._destroyed) return;
         this.setData({ proLocks });
         if (!store.unlocked() || !this.data.paywall) return;
-        // A purchase completed elsewhere (or restored) closes this paywall.
+        // A purchase found on WeChat's records (or made elsewhere) closes this
+        // paywall by itself; a purchase made here thanks the player instead.
         this.setOverlay({ paywall: null });
+        if (!store.purchasing()) wx.showToast?.({ title: '已恢复完整版', icon: 'none' });
       });
     this.setData({ proLocks: store.locks() });
   },
@@ -1996,6 +1998,8 @@ module.exports = {
   openPaywall(feature) {
     const store = proStore();
     if (!store || !store.locked(feature)) return;
+    // Check again while the player reads: an earlier purchase restores itself.
+    if (store.available()) store.refresh();
     const current = PRO_ITEMS.find(([id]) => id === feature) || PRO_ITEMS[0];
     this.setOverlay({
       paywall: {

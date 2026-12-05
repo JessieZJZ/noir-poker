@@ -4164,3 +4164,64 @@ test('NOIR PRO: records and the calculator send a locked reader back to the payw
   }
   assert.equal(proStore({ unlocked: true }).locked('records'), false);
 });
+
+test('NOIR PRO: an earlier purchase found on WeChat restores itself when the paywall opens', async (t) => {
+  let owned = false,
+    checks = 0;
+  const provider = {
+    async entitlement() {
+      checks++;
+      return { unlocked: owned };
+    },
+    async purchase() {
+      throw Error('not expected');
+    },
+  };
+  const pro = proStore({ provider });
+  const { page, toasts } = setup(t, { pro });
+  settleHand(page);
+  // Bought on another phone: no tap on 恢复购买 is needed.
+  owned = true;
+  page.retryHand();
+  assert.equal(page.data.paywall.feature, 'retry');
+  assert.equal(checks, 1, 'opening the paywall checks WeChat once');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(page.data.paywall, null);
+  assert.equal(toasts.at(-1).title, '已恢复完整版');
+  assert.equal(Object.values(page.data.proLocks).some(Boolean), false);
+  page.retryHand();
+  assert.equal(page._controller.getGame().replayAttempt, 1);
+});
+
+test('NOIR PRO: the App checks the purchase at launch and again when shown after a minute', () => {
+  const source = readFileSync(new URL('../../miniprogram/app.js', import.meta.url), 'utf8');
+  let definition;
+  let refreshes = 0;
+  let clock = 1_000_000;
+  vm.runInNewContext(source, {
+    Date: { now: () => clock },
+    wx: { getStorageSync: () => '', setStorageSync() {} },
+    App: (value) => (definition = value),
+    require: (name) =>
+      name.endsWith('/wechat-background-music.js')
+        ? { createWechatBackgroundMusic: () => ({ setActive() {} }) }
+        : name.endsWith('/wechat-pro.js')
+          ? {
+              createConfiguredProvider: () => null,
+              createWechatPro: () => ({ refresh: () => refreshes++ }),
+            }
+          : name === './pro-config.js'
+            ? {}
+            : { WECHAT_SETTINGS_KEY: 'settings' },
+  });
+  const app = { ...definition };
+  app.onLaunch();
+  app.onShow();
+  assert.equal(refreshes, 1, 'launch checks once; its own onShow does not repeat it');
+  clock += 60_001;
+  app.onShow();
+  assert.equal(refreshes, 2);
+  clock += 1000;
+  app.onShow();
+  assert.equal(refreshes, 2);
+});

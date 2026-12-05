@@ -24,6 +24,7 @@ App({
       },
       provider: pro.createConfiguredProvider(wx, proConfig),
     });
+    this.noirProChecked = Date.now();
     this.noirPro.refresh();
   },
   onHide() {
@@ -32,6 +33,12 @@ App({
     this.noirStopSounds?.();
   },
   onShow() {
+    // Returning to the mini program checks the purchase again (at most every
+    // minute), so a purchase on another phone or a refund applies by itself.
+    if (this.noirPro && Date.now() - (this.noirProChecked || 0) > 60000) {
+      this.noirProChecked = Date.now();
+      this.noirPro.refresh();
+    }
     this.noirMusic?.setActive(true);
     this.noirController?.show();
   },
