@@ -8,6 +8,15 @@ function deviceInfo(api, fallback) {
     return fallback;
   }
 }
+// Desktop WeChat (Mac/Windows) draws its title bar and menu capsule outside the
+// page, so a custom navigation page has no status bar or capsule row to clear.
+const DESKTOP_PLATFORMS = /^(mac|windows|linux|ohos_pc)$/i;
+function desktopClient(api, info) {
+  return DESKTOP_PLATFORMS.test(deviceInfo(api, info)?.platform || '');
+}
+function statusInset(api, info) {
+  return desktopClient(api, info) ? 0 : info?.statusBarHeight || 24;
+}
 function pageOrientation(api, info, app, device) {
   if (app.noirPageOrientation) return app.noirPageOrientation;
   device = device || deviceInfo(api, info);
@@ -73,4 +82,12 @@ function watchWindow(page) {
     })
     .exec();
 }
-module.exports = { deviceInfo, pageOrientation, windowInfo, watchWindow, stopWindowWatch };
+module.exports = {
+  deviceInfo,
+  desktopClient,
+  statusInset,
+  pageOrientation,
+  windowInfo,
+  watchWindow,
+  stopWindowWatch,
+};

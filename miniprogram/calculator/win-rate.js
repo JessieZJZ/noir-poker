@@ -5,6 +5,7 @@ const navigation = require('../record-navigation.js');
 const { winRateShare } = require('../share.js');
 const {
   pageOrientation,
+  statusInset,
   windowInfo,
   watchWindow,
   stopWindowWatch,
@@ -177,7 +178,7 @@ Page({
     this._windowHeight = info.windowHeight;
     this.setData({
       pageOrientation: pageOrientation(wx, info, getApp()),
-      topInset: info.statusBarHeight || 24,
+      topInset: statusInset(wx, info),
       bottomInset: info.bottomInset,
     });
   },

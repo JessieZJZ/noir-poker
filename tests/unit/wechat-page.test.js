@@ -1334,9 +1334,29 @@ test('WeChat boosted sound cues keep only the latest context active and respect 
 test('WeChat reserves a capsule row above the Web navigation and settings', (t) => {
   const { page } = setup(t);
   assert.equal(page.data.compactNav, false);
-  assert.match(template, /padding-top: \{\{topInset \+ 36\}\}px/);
+  assert.equal(page.data.capsuleRow, 36);
+  assert.match(template, /padding-top: \{\{topInset \+ capsuleRow\}\}px/);
   assert.match(template, /class="modal settings-modal"/);
-  assert.match(template, /top: \{\{topInset \+ 36\}\}px/);
+  assert.match(template, /height: \{\{topInset \+ capsuleRow\}\}px/);
+});
+
+test('Desktop WeChat drops the phone status bar and capsule rows to give the table the height', (t) => {
+  const size = { windowWidth: 1000, windowHeight: 760, safeArea: { bottom: 760 } };
+  const phone = setup(t, { info: { ...size, statusBarHeight: 24 } }).page;
+  for (const platform of ['mac', 'windows']) {
+    const fixture = setup(t, { info: { ...size, statusBarHeight: 38, platform } });
+    const { page } = fixture;
+    assert.equal(page.data.topInset, 0, `${platform} has no in-page status bar`);
+    assert.equal(page.data.capsuleRow, 0, `${platform} keeps the capsule in its title bar`);
+    assert.equal(page.data.chromeHeight, phone.data.chromeHeight - 36);
+    assert.equal(page.data.tableHeight, phone.data.tableHeight + 24 + 36);
+    assert.equal(page.data.tableHeight + page.data.chromeHeight, 760);
+    const records = secondaryPage(t, 'records/records.js', fixture);
+    records.onLoad();
+    assert.equal(records.data.topInset, 0);
+  }
+  assert.equal(phone.data.topInset, 24);
+  assert.equal(phone.data.capsuleRow, 36);
 });
 
 test('WeChat capsule measurement falls back safely when absent, invalid or throwing', (t) => {
