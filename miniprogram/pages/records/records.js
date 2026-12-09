@@ -6,6 +6,7 @@ const { recordStartTime } = require('../../record-time.js');
 const { homeShare } = require('../../share.js');
 const {
   pageOrientation,
+  statusInset,
   windowInfo,
   watchWindow,
   stopWindowWatch,
@@ -43,7 +44,7 @@ Page({
     const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({
       pageOrientation: pageOrientation(wx, info, getApp()),
-      topInset: info.statusBarHeight || 24,
+      topInset: statusInset(wx, info),
       bottomInset: Math.max(0, info.windowHeight - (info.safeArea?.bottom || info.windowHeight)),
     });
     this._sessionLimit = SESSION_BATCH_SIZE;
@@ -80,7 +81,7 @@ Page({
     this._rowEstimate = Math.min(info.windowWidth, info.windowHeight) >= 601 ? 89 : ROW_ESTIMATE;
     this.setData({
       pageOrientation: pageOrientation(wx, info, getApp()),
-      topInset: info.statusBarHeight || 24,
+      topInset: statusInset(wx, info),
       bottomInset: info.bottomInset,
     });
   },

@@ -1,16 +1,20 @@
 <import src="./table-templates.wxml" />
 <import src="../../table-brand.wxml" />
-<view class="safe-chrome top-chrome" style="height: {{topInset + 36}}px;" aria-hidden="true" />
+<view
+  class="safe-chrome top-chrome"
+  style="height: {{topInset + capsuleRow}}px;"
+  aria-hidden="true"
+/>
 <view class="safe-chrome bottom-chrome" style="height: {{bottomInset}}px;" aria-hidden="true" />
 
 <view
   wx:if="{{tableReady}}"
   class="screen {{historyReadOnly ? '' : 'live-screen'}} {{homeLocked ? 'home-locked' : ''}}"
-  style="padding-top: {{topInset + 36}}px; padding-bottom: {{bottomInset}}px; {{historyReadOnly && homeLocked ? 'top: ' + homeOffset + 'px;' : ''}}"
+  style="padding-top: {{topInset + capsuleRow}}px; padding-bottom: {{bottomInset}}px; {{historyReadOnly && homeLocked ? 'top: ' + homeOffset + 'px;' : ''}}"
 >
   <view
     class="nav {{waitingForSeat ? 'practice-home-nav' : ''}} {{compactNav ? 'nav-compact' : ''}}"
-    style="{{historyReadOnly ? 'top: ' + (topInset + 36) + 'px;' : ''}}"
+    style="{{historyReadOnly ? 'top: ' + (topInset + capsuleRow) + 'px;' : ''}}"
   >
     <template
       is="table-brand"

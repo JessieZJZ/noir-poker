@@ -13,6 +13,7 @@ const { completeBoardForPractice, rankText } = require('../../shared/engine/poke
 const navigation = require('../../record-navigation.js');
 const {
   deviceInfo,
+  desktopClient,
   pageOrientation,
   windowInfo,
   watchWindow,
@@ -51,7 +52,9 @@ function tutorialCoach(width, height, view) {
 }
 // Match responsive chrome to the pixels reserved around the fitted arena.
 // Phones retain their original budget; tablet touch controls need more room.
-function viewportChrome(width, height) {
+// capsuleRow is the blank row beside WeChat's phone menu capsule. Desktop
+// WeChat keeps the capsule in its own title bar, so the row collapses there.
+function viewportChrome(width, height, capsuleRow = 36) {
   const tablet = width >= 601 && height >= 601;
   const navHeight = tablet ? 76 : 48;
   const tableHeaderHeight = tablet ? 66 : 50;
@@ -65,7 +68,8 @@ function viewportChrome(width, height) {
     tableHeaderHeight,
     liveDockHeight,
     compactDockHeight: tablet ? 76 : 64,
-    chromeHeight: 36 + navHeight + 8 + tableHeaderHeight + liveDockHeight + 8,
+    capsuleRow,
+    chromeHeight: capsuleRow + navHeight + 8 + tableHeaderHeight + liveDockHeight + 8,
   };
 }
 const PROFILE_AXES = [
@@ -707,7 +711,9 @@ module.exports = {
         safeArea: measured.safeArea ? { ...measured.safeArea } : undefined,
       };
     const info = app.noirViewport || measured;
-    const topInset = info.statusBarHeight || 24;
+    const device = deviceInfo(wx, measured);
+    const desktop = desktopClient(wx, device);
+    const topInset = desktop ? 0 : info.statusBarHeight || 24;
     const bottomInset = info.bottomInset;
     // Custom navigation still keeps WeChat's native top-right menu capsule.
     // Leave a conservative capsule-sized space if an older runtime cannot measure it.
@@ -736,8 +742,7 @@ module.exports = {
       /* Menu measurement can be unavailable while an older client initializes. */
     }
     // The table budget stays identical through fold, settlement and retry.
-    const chrome = viewportChrome(info.windowWidth, info.windowHeight);
-    const device = deviceInfo(wx, measured);
+    const chrome = viewportChrome(info.windowWidth, info.windowHeight, desktop ? 0 : 36);
     const orientation = pageOrientation(wx, measured, app, device);
     const viewport = {
       ...chrome,
@@ -779,7 +784,11 @@ module.exports = {
   },
   publicLayout(board = [], view = this.data, viewport = this.data) {
     if (view.seats?.length) {
-      const chrome = viewportChrome(viewport.windowWidth, viewport.windowHeight);
+      const chrome = viewportChrome(
+        viewport.windowWidth,
+        viewport.windowHeight,
+        viewport.capsuleRow ?? 36,
+      );
       const coach = tutorialCoach(viewport.windowWidth, viewport.windowHeight, view);
       const tableHeight = Math.max(
         0,
@@ -795,7 +804,11 @@ module.exports = {
         availableWidth: viewport.windowWidth - coach.width - 18,
         height: tableHeight,
         seats: view.seats,
-        displayHeight: viewport.windowHeight - viewport.topInset - viewport.bottomInset - 36,
+        displayHeight:
+          viewport.windowHeight -
+          viewport.topInset -
+          viewport.bottomInset -
+          (viewport.capsuleRow ?? 36),
       });
       // The positioned rows are rendered as phoneSeats. Do not send a third,
       // unused copy of every profile and card over the service/view bridge.
@@ -1366,7 +1379,7 @@ module.exports = {
       const height = Math.min(options.length * rowHeight + 8, 260);
       const bottomLimit = this.data.windowHeight - this.data.bottomInset - 8;
       const below = Math.max(0, bottomLimit - rect.bottom - 4);
-      const above = Math.max(0, rect.top - this.data.topInset - 36 - 8);
+      const above = Math.max(0, rect.top - this.data.topInset - this.data.capsuleRow - 8);
       const upwards = below < Math.min(height, 120) && above > below;
       const actualHeight = Math.max(rowHeight + 8, Math.min(height, upwards ? above : below));
       this.setData({
